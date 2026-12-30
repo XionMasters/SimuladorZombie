@@ -16,11 +16,14 @@ Para cerrarlo, cerrá la ventana negra. Los mapas ya bajados quedan en `mapas/` 
 - **Personas:** ficha con biografía, estado, lo que lleva encima, su secreto y sus vínculos. También se llega con un clic en el mapa.
 - **Crónica:** los últimos 150 hechos importantes.
 - **Frenar en momentos importantes:** baja la velocidad unos segundos y centra el mapa cuando pasa algo grave.
+- **Sonido:** viento, grillos, música que se tensa cuando hay zombis cerca y efectos según lo que pasa. Se genera en el navegador, sin archivos de audio, y se apaga desde la barra.
 - **Número de historia:** el mismo número con el mismo mapa y los mismos ajustes repite la misma historia.
+
+Además de buscar comida, armas y refugio, hay escenas de convivencia: nacimientos, perros, guardias que fallan, rumores, una banda que saquea, reglas que se rompen, sospechas falsas, promesas, entierros. Se agregan en la lista `ESCENAS` de `historias.js`.
 
 Cada hecho guarda qué lo causó. El narrador parte de un final fuerte y sigue esas causas hacia atrás: por eso una puerta cerrada el cuarto día puede venir de una deuda de hace dos años.
 
-El resultado cambia mucho según el lugar y el número de historia: con 300 personas, 5 días y zombis en "Normal", en las pruebas llegaron al rescate entre 12 y 218. Con "Muchos" puede no quedar casi nadie. En las partidas de 8 días el ejército tira comida.
+El resultado cambia mucho según el lugar y el número de historia: con 300 personas, 5 días y zombis en "Normal", en las pruebas llegaron al rescate entre 12 y 211. Con "Muchos" puede no quedar casi nadie. En las partidas de 8 días el ejército tira comida.
 
 ## Modo multitud: cómo decide cada persona
 
@@ -44,7 +47,7 @@ De esas reglas salen rescates, grupos, mordidas ocultas, expulsiones (a veces in
 
 ## Archivos
 
-- `historias.js`: reglas del modo historias. `relatos.js`: el narrador. `vista.js`, `historias.html`, `historias.css`: su pantalla.
+- `historias.js`: reglas del modo historias. `relatos.js`: el narrador. `sonido.js`: ambiente, música y efectos. `vista.js`, `historias.html`, `historias.css`: su pantalla.
 - `motor.js`: reglas del modo multitud. Acá se ajusta el comportamiento (`pesos`, `atacar`, `morder`).
 - `mapa.js`: convierte los datos de OpenStreetMap en calles y edificios.
 - `app.js`, `index.html`, `estilo.css`: pantalla del modo multitud.

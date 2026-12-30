@@ -242,13 +242,31 @@
   document.querySelectorAll('[data-lugar]').forEach(b => { b.onclick = () => { const [lat, lon, nombre] = b.dataset.lugar.split(','); cargar({ lat: +lat, lon: +lon, nombre }); }; });
   $('inventada').onclick = () => cargar({ nombre: 'Ciudad inventada' });
 
+  /* ---------- sonido ---------- */
+  let tiros = 0, ultimoAmbiente = 0;
+  try { $('sonido').checked = localStorage.getItem('sonido') !== 'no'; } catch { /* sin permiso para guardar */ }
+  Sonido.prender($('sonido').checked);
+  $('sonido').onchange = () => { Sonido.prender($('sonido').checked); try { localStorage.setItem('sonido', $('sonido').checked ? 'si' : 'no'); } catch { /* sin permiso para guardar */ } };
+  // Lo que pasa fuera de la pantalla suena más bajo y del lado que corresponde.
+  function desde(e) {
+    const x = (px(e.x) / lienzo.width - 0.5) * 2, y = (py(e.y) / lienzo.height - 0.5) * 2, l = Math.max(Math.abs(x), Math.abs(y));
+    return { pan: x * 0.7, vol: l < 1 ? 1 : Math.max(0.12, 0.5 / l) };
+  }
+  function ambiente(ahora) {
+    if (ahora - ultimoAmbiente < 500) return;
+    ultimoAmbiente = ahora;
+    if (!sim) return Sonido.ambiente({ noche: false, tension: 0, corre: false });
+    const cerca = sim.zombis.filter(z => z.vivo && desde(z).vol === 1).length;
+    Sonido.ambiente({ noche: sim.noche(), tension: Math.min(1, cerca / 12 + (sim.noche() ? 0.25 : 0)), corre: corriendo && !sim.fin });
+  }
+
   /* ---------- correr ---------- */
   $('inicio').onsubmit = ev => {
     ev.preventDefault(); if (!mapa) return;
     sim = new Historia(mapa, { semilla: +$('semilla').value || 1, poblacion: +$('pob').value, dias: +$('dias').value, presion: +$('presion').value });
     const con = sim.personas.filter(p => p.edad > 17), pick = (f, n) => con.filter(p => f(p) && !destacadas.includes(p)).slice(0, n).forEach(p => destacadas.push(p));
     destacadas = []; pick(p => p.secreto && p.secreto.tipo === 'amante', 2); pick(p => p.secreto && p.secreto.tipo === 'accidente', 2); pick(p => p.oficio === 'policia', 2); pick(p => p.enfermo, 1); pick(p => /medicina|enfermeria/.test(p.oficio), 1); pick(p => p.emp < 0.2 && p.val > 0.6, 1); pick(p => p.oficio === 'docente', 1);
-    elegido = null; casa = -1; leyendo = null; siguiendo = false; deuda = 0; visto = sim.ev.length; frenoHasta = frenoLibre = 0; sucio = true;
+    elegido = null; casa = -1; leyendo = null; siguiendo = false; deuda = 0; visto = sim.ev.length; tiros = 0; Sonido.empezar(); frenoHasta = frenoLibre = 0; sucio = true;
     $('inicio').hidden = true; $('panel').hidden = $('barra').hidden = false; $('fin').hidden = $('momento').hidden = true; $('play').disabled = false;
     mostrar('personas'); pausar(true);
   };
@@ -260,7 +278,7 @@
   $('momento').onclick = () => { if (evMomento && evMomento.quien.length) elegir(sim.personas[evMomento.quien[0]], true); };
   function novedades(ahora) {
     let mejor = null;
-    for (; visto < sim.ev.length; visto++) { const e = sim.ev[visto]; if (e.peso >= 4 && e.quien.length && (!mejor || e.peso > mejor.peso)) mejor = e; }
+    for (; visto < sim.ev.length; visto++) { const e = sim.ev[visto]; if (e.peso >= 2) Sonido.hecho(e, e.quien.length ? desde(e) : {}); if (e.peso >= 4 && e.quien.length && (!mejor || e.peso > mejor.peso)) mejor = e; }
     if (!mejor || !$('freno').checked || ahora < frenoLibre || sim.fin) return false;
     evMomento = mejor; $('momento').textContent = R.frase(sim, mejor) + '.'; $('momento').hidden = false;
     frenoHasta = ahora + 6000; frenoLibre = ahora + 15000; deuda = 0;
@@ -277,7 +295,8 @@
       while (deuda >= 1 && !sim.fin && performance.now() < tope) { sim.paso(); deuda--; if (sim.ev.length > visto && novedades(ahora)) break; }
     }
     if (!$('momento').hidden && ahora > frenoHasta && corriendo) $('momento').hidden = true;
-    dibujar(); pintar(false); requestAnimationFrame(cuadro);
+    if (sim && sim.tiros > tiros) { tiros = sim.tiros; Sonido.disparo(desde(sim.tiroEn)); }
+    ambiente(ahora); dibujar(); pintar(false); requestAnimationFrame(cuadro);
   }
   textos(); requestAnimationFrame(cuadro);
   cargar({ lat: -34.2437, lon: -59.4734, nombre: 'San Antonio de Areco' });
