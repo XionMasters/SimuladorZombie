@@ -4,6 +4,10 @@ Un brote zombi en el mapa real de tu barrio, contado como historias. Cada vecino
 
 Funciona en tu computadora, es gratis y no usa modelos de lenguaje: todo sale de reglas.
 
+![El mapa de San Antonio de Areco con las casas ocupadas y los zombis en las calles. Al costado, el relato “Lo que Pedro le hizo a Iván”.](docs/captura.png)
+
+*San Antonio de Areco, al tercer día. En azul, las casas con gente. Los rombos rojos son zombis.*
+
 > **Antes de todo esto:** Micaela dejó afuera de un negocio a Abril hace tres años.
 >
 > **El segundo día.** Abril y otras 3 personas golpean la puerta de Micaela y piden entrar. “Sigan caminando, por favor”, dice Micaela sin abrir. Le pesaba todavía que Micaela había dejado afuera de un negocio a Abril. Mirta se transforma, sin nadie cerca, en Calle 9.
