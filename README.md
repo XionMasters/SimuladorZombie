@@ -85,4 +85,8 @@ Es JavaScript sin bibliotecas y un servidor chico en Python. Las pruebas usan No
 - `servidor.py`: servidor local y copia de mapas.
 - `prueba.js` y `prueba_historias.js`: pruebas de los dos motores (`node prueba_historias.js`).
 
-Datos del mapa © colaboradores de OpenStreetMap, licencia ODbL.
+## Licencia
+
+El código se publica con [licencia MIT](LICENSE): podés usarlo y modificarlo si conservás el aviso de autoría.
+
+Los datos del mapa no son parte del código: © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), licencia ODbL.
