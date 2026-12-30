@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Historias del brote</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="historias.css">
+</head>
+<body>
+<main id="zonaMapa">
+  <canvas id="mapa" tabindex="0" aria-label="Mapa. Arrastrá para mover, rueda para acercar, clic en una persona o casa para conocerla."></canvas>
+  <div id="cartel"><strong id="lugar">Cargando…</strong><span id="reloj"></span></div>
+  <div id="aviso" role="status" hidden></div>
+  <button id="momento" hidden></button>
+  <div id="zoom"><button id="mas" aria-label="Acercar">+</button><button id="menos" aria-label="Alejar">−</button></div>
+  <div id="barra" hidden>
+    <button id="play" class="fuerte">Pausar</button>
+    <div class="grupo" role="group" aria-label="Velocidad">
+      <button data-v="60">×60</button><button data-v="600" aria-pressed="true">×600</button><button data-v="3000">×3000</button>
+    </div>
+    <label id="frenar"><input type="checkbox" id="freno" checked> Frenar en momentos importantes</label>
+  </div>
+  <div id="creditos">Mapa © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a></div>
+</main>
+<aside>
+  <form id="inicio">
+    <h1>Historias del brote</h1>
+    <p>Unos cientos de vecinos con oficio, pasado y secretos. Varios días hasta el rescate. Mirá qué hacen y leé lo que les pasó.</p>
+    <label for="q">Ciudad, barrio o pueblo</label>
+    <div class="fila"><input id="q" type="search" placeholder="Por ejemplo: Tandil" autocomplete="off"><button type="button" id="buscar">Buscar</button></div>
+    <ul id="resultados"></ul>
+    <div class="fila chicos">
+      <button type="button" data-lugar="-34.2437,-59.4734,San Antonio de Areco">Un pueblo</button>
+      <button type="button" data-lugar="-34.6158,-58.4333,Caballito">Un barrio denso</button>
+      <button type="button" id="inventada">Sin internet</button>
+    </div>
+    <label for="radio">Radio de la zona <output id="oRadio"></output></label>
+    <input id="radio" type="range" min="300" max="1000" step="100" value="600">
+    <label for="pob">Personas <output id="oPob"></output></label>
+    <input id="pob" type="range" min="100" max="600" step="20" value="300">
+    <div class="dos">
+      <div><label for="dias">El rescate llega en</label><select id="dias"><option value="3">3 días</option><option value="5" selected>5 días</option><option value="8">8 días</option></select></div>
+      <div><label for="presion">Zombis</label><select id="presion"><option value="0.6">Pocos</option><option value="1" selected>Normal</option><option value="1.4">Muchos</option></select></div>
+    </div>
+    <label for="semilla">Número de historia</label>
+    <input id="semilla" type="number" min="1" max="999999" value="1">
+    <p class="nota">El mismo número con los mismos ajustes cuenta siempre lo mismo. Cambialo para conocer a otra gente.</p>
+    <p class="nota" id="notaLugares"></p>
+    <button id="empezar" class="fuerte ancho" disabled>Empezar</button>
+    <p class="nota"><a href="index.html">Ir al modo multitud</a>, con miles de habitantes.</p>
+  </form>
+  <div id="panel" hidden>
+    <div id="fin" hidden></div>
+    <p id="resumen"></p>
+    <nav role="tablist">
+      <button role="tab" data-p="historias" aria-selected="true">Historias</button>
+      <button role="tab" data-p="personas" aria-selected="false">Personas</button>
+      <button role="tab" data-p="cronica" aria-selected="false">Crónica</button>
+    </nav>
+    <section id="historias"></section>
+    <section id="personas" hidden></section>
+    <section id="cronica" hidden><ol id="eventos"></ol></section>
+  </div>
+</aside>
+<script src="mapa.js"></script>
+<script src="historias.js"></script>
+<script src="relatos.js"></script>
+<script src="vista.js"></script>
+</body>
+</html>

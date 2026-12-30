@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de brote zombi</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main id="zonaMapa">
+  <canvas id="mapa" tabindex="0" aria-label="Mapa de la simulación. Arrastrá para mover, rueda para acercar, clic para elegir una persona."></canvas>
+  <div id="cartel"><strong id="lugar">Cargando…</strong><span id="reloj"></span></div>
+  <div id="aviso" role="status" hidden></div>
+  <div id="zoom"><button id="mas" aria-label="Acercar">+</button><button id="menos" aria-label="Alejar">−</button></div>
+  <div id="barra" hidden>
+    <button id="play" class="fuerte">Pausar</button>
+    <div class="grupo" role="group" aria-label="Velocidad" id="velocidades">
+      <button data-v="10">×10</button><button data-v="60" aria-pressed="true">×60</button><button data-v="300">×300</button>
+    </div>
+    <div class="grupo" role="group" aria-label="Intervenir" id="herramientas">
+      <button id="alerta">Dar la alerta</button>
+      <button data-h="refugio">Abrir refugio</button>
+      <button data-h="patrulla">Enviar patrulla</button>
+      <button data-h="barricada">Poner barricada</button>
+    </div>
+  </div>
+  <div id="creditos">Mapa © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a></div>
+</main>
+
+<aside>
+  <form id="inicio">
+    <h1>Simulador de brote zombi</h1>
+    <p><a href="historias.html">Ir al modo historias</a></p>
+    <p>Elegí un lugar real. Cada habitante tiene carácter, familia y memoria, y decide por su cuenta.</p>
+    <label for="q">Ciudad, barrio o pueblo</label>
+    <div class="fila"><input id="q" type="search" placeholder="Por ejemplo: Palermo, Buenos Aires" autocomplete="off"><button type="button" id="buscar">Buscar</button></div>
+    <ul id="resultados"></ul>
+    <div class="fila chicos">
+      <button type="button" data-lugar="-34.2437,-59.4734,San Antonio de Areco">Un pueblo</button>
+      <button type="button" data-lugar="-34.6158,-58.4333,Caballito">Un barrio denso</button>
+      <button type="button" id="inventada">Sin internet</button>
+    </div>
+    <label for="radio">Radio de la zona <output id="oRadio"></output></label>
+    <input id="radio" type="range" min="300" max="1500" step="100" value="800">
+    <label for="pob">Habitantes <output id="oPob"></output></label>
+    <input id="pob" type="range" min="200" max="12000" step="100" value="3000">
+    <p id="notaPob" class="nota"></p>
+    <div class="dos">
+      <div><label for="vel">Zombis</label><select id="vel"><option value="0.9">Lentos</option><option value="1.8" selected>Medios</option><option value="2.8">Rápidos</option></select></div>
+      <div><label for="zom">Cuántos al empezar</label><input id="zom" type="number" min="1" max="50" value="5"></div>
+      <div><label for="hora">Hora de inicio</label><select id="hora"><option value="9" selected>9 de la mañana</option><option value="14">2 de la tarde</option><option value="19">7 de la tarde</option><option value="2">2 de la madrugada</option></select></div>
+      <div><label for="inc">Incubación (min)</label><input id="inc" type="number" min="1" max="240" value="10"></div>
+    </div>
+    <label class="marca"><input type="checkbox" id="cerrada"> Ciudad cerrada: nadie puede irse</label>
+    <label for="semilla">Número de escenario</label>
+    <input id="semilla" type="number" min="1" max="999999" value="1">
+    <p class="nota">Con el mismo número y los mismos ajustes, todo ocurre igual hasta que intervengas.</p>
+    <p class="nota" id="notaOrigen">Hacé clic en el mapa si querés elegir dónde empieza el brote.</p>
+    <button id="empezar" class="fuerte ancho" disabled>Empezar el brote</button>
+  </form>
+
+  <div id="panel" hidden>
+    <div id="fin" hidden></div>
+    <nav role="tablist">
+      <button role="tab" data-p="ciudad" aria-selected="true">Ciudad</button>
+      <button role="tab" data-p="personas" aria-selected="false">Personas</button>
+      <button role="tab" data-p="cronica" aria-selected="false">Crónica</button>
+    </nav>
+    <section id="ciudad">
+      <ul id="cuentas"></ul>
+      <h2>Evolución de la población</h2>
+      <div id="grafico"><canvas id="curva"></canvas><div id="globo" hidden></div></div>
+      <details><summary>Ver como tabla</summary><div id="tabla"></div></details>
+      <h2>Cómo se trata la gente</h2>
+      <dl id="social"></dl>
+      <button id="otra" class="ancho">Volver a los ajustes</button>
+    </section>
+    <section id="personas" hidden></section>
+    <section id="cronica" hidden><ol id="eventos"></ol></section>
+  </div>
+</aside>
+<script src="mapa.js"></script>
+<script src="motor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,284 @@
+'use strict';
+(() => {
+  const { Historia, ARMAS } = Historias, R = Relatos, $ = id => document.getElementById(id);
+  const COLOR = { sano: '#2563b8', mord: '#d98a00', zombi: '#c22455', muerto: '#7d8894' };
+  const SITIO = { comisaria: 'Comisaría', salud: 'Hospital', farmacia: 'Farmacia', escuela: 'Escuela', iglesia: 'Iglesia', comida: 'Almacén', ferreteria: 'Ferretería', armeria: 'Armería' };
+  const lienzo = $('mapa'), g = lienzo.getContext('2d'), fondo = document.createElement('canvas');
+  let mapa = null, sim = null, centro = null, vista = { x: 0, y: 0, k: 1 }, sucio = true, corriendo = false, vel = 600, deuda = 0;
+  let elegido = null, casa = -1, siguiendo = false, pestana = 'historias', leyendo = null, visto = 0, frenoHasta = 0, frenoLibre = 0, firma = '', apretado = false, iba = false;
+
+  const el = (tag, props = {}, ...h) => { const e = Object.assign(document.createElement(tag), props); e.append(...h.filter(x => x !== null && x !== undefined)); return e; };
+  const dpr = () => window.devicePixelRatio || 1;
+  let relojAviso;
+  function aviso(t, fijo) { clearTimeout(relojAviso); $('aviso').textContent = t; $('aviso').hidden = !t; if (!fijo) relojAviso = setTimeout(() => { $('aviso').hidden = true; }, 4500); }
+
+  /* ---------- mapa ---------- */
+  function medidas() {
+    const r = lienzo.getBoundingClientRect(), d = dpr(), w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
+    if (lienzo.width !== w || lienzo.height !== h) { lienzo.width = fondo.width = w; lienzo.height = fondo.height = h; sucio = true; }
+    return d;
+  }
+  const encuadrar = () => { medidas(); vista = { x: 0, y: 0, k: Math.min(lienzo.width, lienzo.height) / (mapa.radio * 2.15) }; sucio = true; };
+  const px = x => (x - vista.x) * vista.k + lienzo.width / 2, py = y => (y - vista.y) * vista.k + lienzo.height / 2;
+  function trazo(c, p, cierra) { c.moveTo(px(p[0]), py(p[1])); for (let i = 2; i < p.length; i += 2) c.lineTo(px(p[i]), py(p[i + 1])); if (cierra) c.closePath(); }
+  function dibujarFondo() {
+    const c = fondo.getContext('2d'), k = vista.k;
+    c.fillStyle = '#e6eaee'; c.fillRect(0, 0, fondo.width, fondo.height); c.lineJoin = c.lineCap = 'round';
+    const llenar = (l, color) => { c.fillStyle = color; c.beginPath(); for (const p of l) if (p.length > 4) trazo(c, p, true); c.fill('evenodd'); };
+    llenar(mapa.verde, '#cfe0cb'); llenar(mapa.agua, '#aecbe2'); c.strokeStyle = '#aecbe2';
+    for (const r of mapa.rios) { c.lineWidth = Math.max(1, r.ancho * k); c.beginPath(); trazo(c, r.p); c.stroke(); }
+    for (const [mas, color] of [[2.5, '#c4ccd4'], [0, '#ffffff']]) { c.strokeStyle = color; for (const q of mapa.calles) { c.lineWidth = Math.max(mas ? 2 : 1, (q.ancho + mas) * k); c.beginPath(); trazo(c, q.p); c.stroke(); } }
+    c.fillStyle = '#d3dae1'; c.beginPath(); for (const e of mapa.edificios) if (!sim || !e.uso) trazo(c, e.p, true); c.fill();
+    if (sim) { c.fillStyle = '#93a5ba'; c.beginPath(); for (const e of mapa.edificios) if (e.uso) trazo(c, e.p, true); c.fill(); }
+    if (k > 1.6) {
+      c.font = `${Math.round(11 * dpr())}px Bahnschrift, "Segoe UI", sans-serif`; c.fillStyle = '#536170'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      const puestos = [];
+      for (const q of mapa.calles) {
+        if (!q.nombre) continue;
+        let m = 0, l = 0;
+        for (let i = 0; i + 3 < q.p.length; i += 2) { const d = Math.hypot(q.p[i + 2] - q.p[i], q.p[i + 3] - q.p[i + 1]); if (d > l) { l = d; m = i; } }
+        const x = px((q.p[m] + q.p[m + 2]) / 2), y = py((q.p[m + 1] + q.p[m + 3]) / 2);
+        if (l * k < c.measureText(q.nombre).width + 10 || x < 0 || y < 0 || x > fondo.width || y > fondo.height || puestos.some(o => o[2] === q.nombre && Math.hypot(o[0] - x, o[1] - y) < 260)) continue;
+        puestos.push([x, y, q.nombre]);
+        let a = Math.atan2(q.p[m + 3] - q.p[m + 1], q.p[m + 2] - q.p[m]); if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI;
+        c.save(); c.translate(x, y); c.rotate(a); c.fillText(q.nombre, 0, 0); c.restore();
+      }
+    }
+  }
+  function rotulo(t, x, y, color, tam = 12) {
+    const d = dpr(); g.font = `600 ${tam * d}px Bahnschrift, "Segoe UI", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const w = g.measureText(t).width + 10 * d, h = (tam + 7) * d;
+    g.fillStyle = color; g.fillRect(x - w / 2, y - h / 2, w, h); g.fillStyle = '#fff'; g.fillText(t, x, y + d * 0.5);
+  }
+  const corrido = p => [p.x + (p.id % 7 - 3) * 0.7, p.y + (p.id % 5 - 2) * 0.9];
+  function dibujar() {
+    const d = medidas();
+    if (!mapa) return;
+    if (sim && siguiendo && elegido) { const dx = elegido.x - vista.x, dy = elegido.y - vista.y; if (Math.hypot(dx, dy) * vista.k > 1) { vista.x += dx * 0.15; vista.y += dy * 0.15; sucio = true; } }
+    if (sucio) { dibujarFondo(); sucio = false; }
+    g.drawImage(fondo, 0, 0);
+    if (!sim) return;
+    const base = new Map();
+    for (const gr of sim.grupos) if (gr.base >= 0 && gr.m.length) base.set(gr.base, gr);
+    const r = Math.max(2.4 * d, Math.min(6 * d, 2 * vista.k)), ver = (x, y) => x > -20 && y > -20 && x < lienzo.width + 20 && y < lienzo.height + 20;
+    sim.ocup.forEach((o, b) => {
+      if (!o.size) return;
+      let n = 0, z = 0; for (const q of o) if (q.estado === 'sano') n++; else z++;
+      g.fillStyle = z ? '#c22455aa' : '#2563b877'; g.beginPath(); trazo(g, mapa.edificios[b].p, true); g.fill();
+      if (vista.k > 1.3 * d) { const e = mapa.edificios[b], x = px(e.x), y = py(e.y); if (ver(x, y) && n) { g.fillStyle = '#14386b'; g.font = `600 ${11 * d}px Bahnschrift, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, x, y); } }
+    });
+    if (casa >= 0) { g.strokeStyle = '#14386b'; g.lineWidth = 3 * d; g.beginPath(); trazo(g, mapa.edificios[casa].p, true); g.stroke(); }
+    const puestos = [];
+    for (const u in sim.lug) for (const b of sim.lug[u]) {
+      const e = mapa.edificios[b], x = px(e.x), y = py(e.y) - 15 * d;
+      if (!ver(x, y) || (vista.k < 0.75 * d && puestos.some(q => Math.abs(q[0] - x) < 74 * d && Math.abs(q[1] - y) < 20 * d))) continue;
+      puestos.push([x, y]); rotulo(vista.k > 1.6 * d && e.nombre ? e.nombre : SITIO[u], x, y, '#5a6c80', 11);
+    }
+    for (const p of sim.personas) if (p.estado === 'sano' && p.b < 0) {
+      const [ax, ay] = corrido(p), x = px(ax), y = py(ay); if (!ver(x, y)) continue;
+      g.fillStyle = p.mord ? COLOR.mord : COLOR.sano; g.beginPath(); g.arc(x, y, p.edad < 13 ? r * 0.75 : r, 0, 7); g.fill();
+      if (p.arma) { g.strokeStyle = '#1a2531'; g.lineWidth = 1.5 * d; g.stroke(); }
+      if (vista.k > 2.2 * d) { g.fillStyle = '#1a2531'; g.font = `${11 * d}px Bahnschrift, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(p.nombre, x + r + 3 * d, y); }
+    }
+    g.fillStyle = COLOR.zombi; g.beginPath();
+    for (const z of sim.zombis) if (z.vivo && z.b < 0) { const [ax, ay] = corrido(z), x = px(ax), y = py(ay), q = r * 1.4; g.moveTo(x, y - q); g.lineTo(x + q, y); g.lineTo(x, y + q); g.lineTo(x - q, y); g.closePath(); }
+    g.fill();
+    if (elegido && elegido.estado === 'sano') {
+      const [ax, ay] = elegido.b >= 0 ? [elegido.x, elegido.y] : corrido(elegido), x = px(ax), y = py(ay);
+      g.strokeStyle = '#14386b'; g.lineWidth = 3 * d; g.beginPath(); g.arc(x, y, 12 * d, 0, 7); g.stroke(); rotulo(elegido.nombre, x, y - 26 * d, '#14386b', 13);
+    }
+  }
+  const punto = ev => { const r = lienzo.getBoundingClientRect(), d = dpr(); return { x: ((ev.clientX - r.left) * d - lienzo.width / 2) / vista.k + vista.x, y: ((ev.clientY - r.top) * d - lienzo.height / 2) / vista.k + vista.y }; };
+  let arr = null;
+  lienzo.addEventListener('pointerdown', ev => { arr = { cx: ev.clientX, cy: ev.clientY, x: vista.x, y: vista.y, m: false }; lienzo.setPointerCapture(ev.pointerId); });
+  lienzo.addEventListener('pointermove', ev => { if (!arr) return; const dx = ev.clientX - arr.cx, dy = ev.clientY - arr.cy; if (Math.hypot(dx, dy) > 4) arr.m = true; if (arr.m) { siguiendo = false; vista.x = arr.x - dx * dpr() / vista.k; vista.y = arr.y - dy * dpr() / vista.k; sucio = true; } });
+  lienzo.addEventListener('pointercancel', () => { arr = null; });
+  lienzo.addEventListener('pointerup', ev => { const a = arr; arr = null; if (a && !a.m && sim) tocar(punto(ev)); });
+  function acercar(f, p) { const k = Math.min(30, Math.max(0.1, vista.k * f)); if (p && !siguiendo) { vista.x = p.x - (p.x - vista.x) * vista.k / k; vista.y = p.y - (p.y - vista.y) * vista.k / k; } vista.k = k; sucio = true; }
+  lienzo.addEventListener('wheel', ev => { ev.preventDefault(); acercar(Math.exp(-ev.deltaY * 0.0015), punto(ev)); }, { passive: false });
+  lienzo.addEventListener('keydown', ev => { const p = 60 / vista.k, m = { ArrowLeft: [-p, 0], ArrowRight: [p, 0], ArrowUp: [0, -p], ArrowDown: [0, p] }[ev.key]; if (m) { siguiendo = false; vista.x += m[0]; vista.y += m[1]; sucio = true; ev.preventDefault(); } else if (ev.key === '+') acercar(1.3); else if (ev.key === '-') acercar(1 / 1.3); });
+  $('mas').onclick = () => acercar(1.4); $('menos').onclick = () => acercar(1 / 1.4);
+  function tocar(p) {
+    let m = null, dm = 14 * dpr() / vista.k;
+    for (const q of [...sim.personas.filter(x => x.estado === 'sano' && x.b < 0), ...sim.zombis.filter(z => z.vivo && z.b < 0 && z.quien)]) { const [x, y] = corrido(q), d = Math.hypot(x - p.x, y - p.y); if (d < dm) { dm = d; m = q.quien || q; } }
+    if (m) return elegir(m);
+    casa = mapa.edificios.findIndex(e => Mapa.adentro(e.p, p.x, p.y)); elegido = null; siguiendo = false;
+    if (casa >= 0) mostrar('personas');
+  }
+  function elegir(p, ir) {
+    elegido = p; casa = -1; leyendo = null; siguiendo = !!ir && p.estado === 'sano';
+    if (siguiendo) { vista.k = Math.max(vista.k, 1.7 * dpr()); sucio = true; }
+    mostrar('personas');
+    const n = $('personas'); if (n.scrollIntoView) document.querySelector('aside').scrollTop = 0;
+  }
+
+  /* ---------- panel ---------- */
+  function mostrar(p) {
+    pestana = p; firma = '';
+    document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.p === p));
+    for (const q of ['historias', 'personas', 'cronica']) $(q).hidden = q !== p;
+    pintar(true);
+  }
+  document.querySelectorAll('nav button').forEach(b => { b.onclick = () => { if (b.dataset.p === pestana) { cerrarLectura(); elegido = null; casa = -1; siguiendo = false; } mostrar(b.dataset.p); }; });
+  const estado = p => p.estado === 'zombi' || p.estado === 'muerto' ? p.estado : p.mord ? 'mord' : 'sano';
+  const marca = p => { const e = estado(p), m = el('span', { className: 'marcaColor' + (e === 'zombi' ? ' rombo' : '') }); m.style.background = COLOR[e]; return m; };
+  function haciendo(p) {
+    if (p.estado === 'muerto') return sim.o(p, 'Muerta', 'Muerto');
+    if (p.estado === 'zombi') return 'Zombi';
+    const pl = p.plan, a = pl && pl.a ? pl.a.nombre : '';
+    if (p.huye > sim.t && p.b < 0) return 'Corriendo';
+    if (pl) return { volver: 'Volviendo a la casa', comida: 'Buscando comida', arma: 'Buscando un arma', remedio: `Buscando la medicación de ${a}`, encontrar: `Buscando a ${a}`, vengarse: `Yendo a enfrentar a ${a}`, techo: 'Buscando quién abra la puerta', ocupar: 'Buscando dónde esconderse', seguir: 'Siguiendo a su grupo', asalto: 'Yendo a robar comida' }[pl.tipo] || 'En la calle';
+    if (p.b >= 0 && !p.cree) return p.b === p.casa ? 'En casa' : 'Con su rutina';
+    if (p.b >= 0) return p.b === p.grupo.base ? (p.b === p.casa ? 'En su casa' : 'En su refugio') : 'Esperando en un edificio';
+    return 'En la calle';
+  }
+  const fila = p => el('button', { className: 'persona', onclick: () => elegir(p, true) }, marca(p), el('span', {}, `${p.nombre} ${p.apellido}, ${p.edad}`, el('small', { textContent: `${mayus(sim.oficio(p))}. ${haciendo(p)}` })));
+  const mayus = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const barra = (t, v) => { const i = el('i'); i.style.width = Math.round(Math.max(0, Math.min(1, v)) * 100) + '%'; return el('div', { className: 'rasgo' }, el('span', { textContent: t }), el('div', { className: 'riel suave' }, i)); };
+  function cuerpoRelato(r) {
+    return el('article', { className: 'relato' }, el('h1', { textContent: r.titulo }), ...r.intro.map(t => el('p', { textContent: t })), ...r.dias.flatMap(d => [el('h2', { textContent: d.titulo }), el('p', { textContent: d.frases.join(' ') })]), el('p', { className: 'cierre', textContent: r.cierre }));
+  }
+  async function copiar(r, b) { try { await navigator.clipboard.writeText(R.aTexto(r)); b.textContent = 'Copiada'; } catch { aviso('No se pudo copiar. Seleccioná el texto a mano.'); } }
+  function leer(a) { iba = corriendo; pausar(false); leyendo = { a, r: R.relato(sim, a) }; firma = ''; pintar(true); document.querySelector('aside').scrollTop = 0; }
+  function cerrarLectura() { if (!leyendo) return; leyendo = null; if (iba && !sim.fin) pausar(true); }
+
+  let ultimo = 0;
+  function pintar(ya) {
+    if (!sim) return;
+    const t = performance.now();
+    if (!ya && (t - ultimo < (pestana === 'historias' ? 2500 : 500) || apretado)) { $('reloj').textContent = sim.reloj(); return; }
+    ultimo = t; $('reloj').textContent = sim.reloj();
+    const v = sim.personas.filter(p => p.estado === 'sano').length;
+    $('resumen').textContent = `${v} con vida de ${sim.personas.length}. ${sim.zombis.filter(z => z.vivo).length} zombis a la vista.`;
+    if (sim.fin && $('fin').hidden) { $('fin').hidden = false; $('fin').textContent = sim.fin.texto; pausar(false); $('play').disabled = true; $('play').textContent = 'Terminó'; $('momento').hidden = true; }
+    ({ historias: pintarHistorias, personas: pintarPersonas, cronica: pintarCronica })[pestana]();
+  }
+  function pintarHistorias() {
+    const caja = $('historias');
+    if (leyendo) {
+      if (firma === 'leyendo') return; firma = 'leyendo';
+      const c = el('button', { textContent: 'Copiar', onclick: () => copiar(leyendo.r, c) });
+      caja.replaceChildren(el('div', { className: 'botones' }, el('button', { textContent: 'Volver', onclick: () => { cerrarLectura(); mostrar('historias'); } }), c), cuerpoRelato(leyendo.r), el('h2', { textContent: 'Quiénes son' }), ...leyendo.a.protas.map(i => fila(sim.personas[i])));
+      return;
+    }
+    const f = sim.ev.length + '|' + !!sim.fin;
+    if (f === firma) return; firma = f;
+    const l = R.arcos(sim, 14);
+    caja.replaceChildren(l.length ? el('p', { className: 'nota', textContent: sim.fin ? 'Estas son las historias que dejó el brote.' : 'Se van armando solas a medida que pasan cosas. Al abrir una, la simulación se pausa.' }) : el('p', { textContent: 'Todavía no pasó nada que contar. Las primeras historias aparecen durante el primer día.' }),
+      ...l.map(a => el('button', { className: 'tarjeta', onclick: () => leer(a) }, el('strong', { textContent: a.titulo }), el('span', { textContent: R.frase(sim, a.fin) + '.' }))),
+      l.length ? el('button', { className: 'ancho', textContent: 'Guardar todas en un archivo', onclick: guardar }) : null,
+      el('button', { className: 'ancho', textContent: 'Empezar otra', onclick: otra }));
+  }
+  function guardar() {
+    const t = `${$('lugar').textContent}. Historia ${sim.op.semilla}. ${sim.reloj()}\n\n` + R.arcos(sim, 14).map(a => R.aTexto(R.relato(sim, a))).join('\n\n\n');
+    const a = el('a', { href: URL.createObjectURL(new Blob(['\ufeff' + t], { type: 'text/plain;charset=utf-8' })), download: `historias-${sim.op.semilla}.txt` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  let destacadas = [];
+  function pintarPersonas() {
+    const caja = $('personas');
+    if (!elegido) {
+      const l = casa >= 0 ? [...sim.ocup[casa]].map(q => q.quien || q).filter(q => q.nombre) : destacadas, f = casa + '|' + l.map(p => p.id + haciendo(p)).join();
+      if (f === firma) return; firma = f;
+      const e = casa >= 0 ? mapa.edificios[casa] : null, st = casa >= 0 ? sim.stock[casa] : null;
+      caja.replaceChildren(el('h2', { textContent: e ? e.nombre || SITIO[e.uso] || (sim.duenos[casa] ? `Casa de los ${sim.duenos[casa]}` : 'Una casa') : 'Para empezar a mirar' }),
+        el('p', { className: 'nota', textContent: e ? `${l.length ? `${l.length} adentro.` : 'No hay nadie.'} Quedan ${Math.round(st.comida)} raciones${st.armas.length ? `, ${st.armas.length} armas` : ''}${st.remedios ? ` y ${st.remedios} dosis de remedios` : ''}.` : 'Gente con algo que perder o que esconder. También podés hacer clic en cualquier persona o casa del mapa.' }), ...l.map(fila));
+      return;
+    }
+    const p = elegido, f = p.id + haciendo(p) + p.evs.length + estado(p) + Math.round(p.miedo * 10) + Math.round(p.duelo * 10) + Math.round(p.culpa * 10) + Math.round(p.hambre * 10) + siguiendo;
+    if (f === firma) return; firma = f;
+    const vive = p.estado === 'sano', bio = R.biografia(sim, p), c = el('button', { textContent: 'Copiar su historia', onclick: () => copiar(bio, c) });
+    const quiere = p.metas.map(m => m.tipo === 'encontrar' ? `Encontrar a ${sim.parentesco(p, m.a) || ''} ${m.a.nombre}`.replace('  ', ' ') : `Vengarse de ${m.a.nombre}`);
+    const lleva = [p.arma ? ARMAS[p.arma].f + (ARMAS[p.arma].tiro ? ` con ${p.balas} balas` : '') : null, p.comida ? `${Math.floor(p.comida)} raciones` : null, p.remedios ? `${p.remedios} dosis` : null].filter(Boolean);
+    const lazos = [...p.rel].map(([i, r]) => [sim.personas[i], r]).filter(([, r]) => r.tipo || Math.abs(r.af) > 0.3).sort((a, b) => Math.abs(b[1].af) + (b[1].tipo && b[1].tipo !== 'amistad' ? 1 : 0) - Math.abs(a[1].af) - (a[1].tipo && a[1].tipo !== 'amistad' ? 1 : 0)).slice(0, 10);
+    const siente = a => a > 0.7 ? 'Daría todo por esa persona' : a > 0.35 ? 'Le importa' : a > 0.1 ? 'Le cae bien' : a > -0.15 ? 'Le da igual' : a > -0.5 ? 'Le guarda rencor' : 'No quiere ni verla';
+    const s = p.secreto, sec = s ? (s.tipo === 'amante' ? `Se ve a escondidas con ${s.con.nombre} ${s.con.apellido}.` : `Manejaba el auto que mató al hermano de ${s.de.nombre} ${s.de.apellido}.`) : p.mord && p.mord.oculta ? 'Tiene una mordida y no lo dijo.' : p.escondida ? 'Esconde comida.' : null;
+    const foco = caja.contains(document.activeElement) ? [...caja.querySelectorAll('button')].indexOf(document.activeElement) : -1;
+    caja.replaceChildren(
+      el('div', { className: 'botones' }, el('button', { textContent: 'Volver', onclick: () => { elegido = null; siguiendo = false; mostrar('personas'); } }), vive ? el('button', { textContent: siguiendo ? 'Dejar de seguir' : 'Seguir en el mapa', onclick: () => { siguiendo = !siguiendo; if (siguiendo) { vista.k = Math.max(vista.k, 1.7 * dpr()); sucio = true; } firma = ''; pintar(true); } }) : null, c),
+      cuerpoRelato(bio),
+      ...(vive ? [el('h2', { textContent: 'Ahora' }), el('p', { className: 'datos' }, marca(p), ` ${haciendo(p)}.${lleva.length ? ` Lleva ${lleva.join(', ')}.` : ''}${quiere.length ? ` Quiere: ${quiere.join('; ').toLowerCase().replace(/(^|\s)(a su \S+ |de |a )(\S)/g, (_, x, y, z) => x + y + z.toUpperCase())}.` : ''}`),
+        ...(sec ? [el('p', { className: 'datos', textContent: 'Secreto: ' + sec })] : []),
+        barra('Hambre', p.hambre), barra('Salud', p.salud), barra('Miedo', p.miedo), barra('Duelo', p.duelo), barra('Culpa', p.culpa)] : []),
+      el('h2', { textContent: 'Vínculos' }),
+      ...lazos.map(([q, r]) => {
+        const m = r.af < 0.1 ? r.malo : r.bueno, e = m !== null ? sim.ev[m] : null, par = sim.parentesco(p, q);
+        return el('div', { className: 'vinculo' }, marca(q), ' ', el('button', { textContent: `${q.nombre} ${q.apellido}`, onclick: () => elegir(q, true) }), par ? `, ${par}` : '', el('small', { textContent: `${siente(r.af)}.${e ? ' ' + R.frase(sim, e) + '.' : ''}` }));
+      }));
+    if (foco >= 0) { const b = caja.querySelectorAll('button')[foco]; if (b) b.focus({ preventScroll: true }); }
+  }
+  function pintarCronica() {
+    const l = sim.ev.filter(e => e.t >= 0 && e.peso >= 2), f = String(l.length);
+    if (f === firma) return; firma = f;
+    $('eventos').replaceChildren(...l.slice(-150).reverse().map(e => el('li', {}, el('time', { textContent: sim.reloj(e.t) }), e.quien.length ? el('button', { textContent: R.frase(sim, e) + '.', onclick: () => elegir(sim.personas[e.quien[0]], true) }) : el('span', { textContent: e.texto + '.' }))));
+  }
+  document.querySelector('aside').addEventListener('pointerdown', () => { apretado = true; });
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => setTimeout(() => { apretado = false; }, 0));
+
+  /* ---------- lugar ---------- */
+  let pedido = 0;
+  async function traer(u) { const r = await fetch(u), j = await r.json(); if (!r.ok) throw new Error(j.error || 'No se pudo completar el pedido.'); return j; }
+  async function cargar(c) {
+    centro = c; const n = ++pedido, radio = +$('radio').value; $('empezar').disabled = true;
+    aviso(`Bajando el mapa de ${c.nombre}. Puede tardar hasta un minuto.`, true);
+    try {
+      const m = c.lat === undefined ? Mapa.ciudadInventada(radio) : Mapa.construirMapa(await traer(`/api/mapa?lat=${c.lat}&lon=${c.lon}&radio=${radio}`), c.lat, c.lon, radio);
+      if (n !== pedido) return;
+      mapa = m; $('lugar').textContent = c.nombre; encuadrar(); $('empezar').disabled = false; aviso('');
+      const u = m.edificios.filter(e => e.uso).length;
+      $('notaLugares').textContent = u ? `OpenStreetMap conoce ${u} lugares útiles acá: comercios, farmacias, escuelas y otros. Los que falten se ubican al azar.` : 'OpenStreetMap no tiene comercios ni comisarías cargados acá: se ubican al azar.';
+    } catch (e) { if (n !== pedido) return; console.error(e); aviso(`No se pudo cargar ${c.nombre}: ${e.message}`, true); $('empezar').disabled = !mapa; if (!mapa) $('lugar').textContent = 'Sin mapa'; }
+  }
+  const textos = () => { $('oRadio').textContent = $('radio').value + ' m'; $('oPob').textContent = $('pob').value; };
+  $('radio').oninput = $('pob').oninput = textos; $('radio').onchange = () => centro && cargar(centro);
+  async function buscarLugar() {
+    const q = $('q').value.trim(); if (!q) return; $('buscar').disabled = true;
+    try {
+      const l = await traer('/api/buscar?q=' + encodeURIComponent(q));
+      $('resultados').replaceChildren(...(l.length ? l.map(r => el('li', {}, el('button', { type: 'button', textContent: r.nombre, onclick: () => { $('resultados').replaceChildren(); cargar({ lat: r.lat, lon: r.lon, nombre: r.nombre.split(',')[0] }); } }))) : [el('li', { className: 'nota', textContent: 'No hay resultados. Probá agregando la provincia o el país.' })]));
+    } catch (e) { aviso('No se pudo buscar: ' + e.message); }
+    $('buscar').disabled = false;
+  }
+  $('buscar').onclick = buscarLugar; $('q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); buscarLugar(); } };
+  document.querySelectorAll('[data-lugar]').forEach(b => { b.onclick = () => { const [lat, lon, nombre] = b.dataset.lugar.split(','); cargar({ lat: +lat, lon: +lon, nombre }); }; });
+  $('inventada').onclick = () => cargar({ nombre: 'Ciudad inventada' });
+
+  /* ---------- correr ---------- */
+  $('inicio').onsubmit = ev => {
+    ev.preventDefault(); if (!mapa) return;
+    sim = new Historia(mapa, { semilla: +$('semilla').value || 1, poblacion: +$('pob').value, dias: +$('dias').value, presion: +$('presion').value });
+    const con = sim.personas.filter(p => p.edad > 17), pick = (f, n) => con.filter(p => f(p) && !destacadas.includes(p)).slice(0, n).forEach(p => destacadas.push(p));
+    destacadas = []; pick(p => p.secreto && p.secreto.tipo === 'amante', 2); pick(p => p.secreto && p.secreto.tipo === 'accidente', 2); pick(p => p.oficio === 'policia', 2); pick(p => p.enfermo, 1); pick(p => /medicina|enfermeria/.test(p.oficio), 1); pick(p => p.emp < 0.2 && p.val > 0.6, 1); pick(p => p.oficio === 'docente', 1);
+    elegido = null; casa = -1; leyendo = null; siguiendo = false; deuda = 0; visto = sim.ev.length; frenoHasta = frenoLibre = 0; sucio = true;
+    $('inicio').hidden = true; $('panel').hidden = $('barra').hidden = false; $('fin').hidden = $('momento').hidden = true; $('play').disabled = false;
+    mostrar('personas'); pausar(true);
+  };
+  function otra() { sim = null; leyendo = null; pausar(false); sucio = true; $('inicio').hidden = false; $('panel').hidden = $('barra').hidden = $('momento').hidden = true; $('reloj').textContent = ''; $('semilla').value = (+$('semilla').value || 0) + 1; document.querySelector('aside').scrollTop = 0; }
+  function pausar(v) { corriendo = v; $('play').textContent = sim && sim.fin ? 'Terminó' : v ? 'Pausar' : 'Seguir'; }
+  $('play').onclick = () => pausar(!corriendo);
+  document.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { vel = +b.dataset.v; deuda = 0; frenoHasta = 0; document.querySelectorAll('[data-v]').forEach(o => o.setAttribute('aria-pressed', o === b)); }; });
+  let evMomento = null;
+  $('momento').onclick = () => { if (evMomento && evMomento.quien.length) elegir(sim.personas[evMomento.quien[0]], true); };
+  function novedades(ahora) {
+    let mejor = null;
+    for (; visto < sim.ev.length; visto++) { const e = sim.ev[visto]; if (e.peso >= 4 && e.quien.length && (!mejor || e.peso > mejor.peso)) mejor = e; }
+    if (!mejor || !$('freno').checked || ahora < frenoLibre || sim.fin) return false;
+    evMomento = mejor; $('momento').textContent = R.frase(sim, mejor) + '.'; $('momento').hidden = false;
+    frenoHasta = ahora + 6000; frenoLibre = ahora + 15000; deuda = 0;
+    if (!siguiendo && !arr) { vista.x = mejor.x; vista.y = mejor.y; vista.k = Math.max(vista.k, 1.4 * dpr()); sucio = true; }
+    return true;
+  }
+  let antes = performance.now();
+  function cuadro(ahora) {
+    const dt = Math.min(0.1, (ahora - antes) / 1000); antes = ahora;
+    if (sim && corriendo) {
+      const v = ahora < frenoHasta ? Math.min(60, vel) : vel;
+      deuda = Math.min(deuda + dt * v / 2, v * 0.1);
+      const tope = performance.now() + 20;
+      while (deuda >= 1 && !sim.fin && performance.now() < tope) { sim.paso(); deuda--; if (sim.ev.length > visto && novedades(ahora)) break; }
+    }
+    if (!$('momento').hidden && ahora > frenoHasta && corriendo) $('momento').hidden = true;
+    dibujar(); pintar(false); requestAnimationFrame(cuadro);
+  }
+  textos(); requestAnimationFrame(cuadro);
+  cargar({ lat: -34.2437, lon: -59.4734, nombre: 'San Antonio de Areco' });
+})();

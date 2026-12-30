@@ -1,0 +1,43 @@
+/* node prueba_historias.js [mapa.json lat lon radio]
+   Variables: SEMILLAS=1,2  POB=300  DIAS=5  PRESION=1  LEER=3 (cuántos relatos imprimir) */
+'use strict';
+const fs = require('fs'), assert = require('assert');
+const { construirMapa, ciudadInventada } = require('./mapa.js');
+const { Historia } = require('./historias.js'), R = require('./relatos.js');
+const [f, lat, lon, r] = process.argv.slice(2), v = process.env;
+const mapa = f ? construirMapa(JSON.parse(fs.readFileSync(f, 'utf8')), +lat, +lon, +r) : ciudadInventada(500);
+
+function revisar(s) {
+  for (const p of s.personas) {
+    const vive = p.estado === 'sano';
+    assert(Number.isFinite(p.x) && Number.isFinite(p.salud) && Number.isFinite(p.hambre), 'número inválido');
+    assert.strictEqual(p.grupo.m.includes(p), vive, `grupo inconsistente: ${p.nombre} ${p.estado}`);
+    if (p.b >= 0) assert(vive && s.ocup[p.b].has(p), 'ocupante perdido');
+  }
+  for (const st of s.stock) assert(st.comida >= 0 && st.balas >= 0 && st.remedios >= 0, 'recurso negativo');
+  for (const g of s.grupos) assert(!g.m.length || !g.lider || g.m.includes(g.lider), 'líder ajeno al grupo');
+}
+{
+  const s = new Historia(mapa, { poblacion: 20 });
+  for (let d = 0; d < mapa.n; d += 5) assert(s.ruta(d).every(x => x !== -1), 'hay esquinas inalcanzables');
+}
+function correr(semilla) {
+  const s = new Historia(mapa, { semilla, poblacion: +v.POB || 300, dias: +v.DIAS || 5, presion: +v.PRESION || 1 }), t0 = Date.now();
+  let n = 0;
+  while (!s.fin) { s.paso(); if (++n % 1800 === 0) revisar(s); assert(n < 1e6, 'no termina'); }
+  revisar(s);
+  for (const e of s.ev) for (const c of e.causas) assert(c < e.id && s.ev[c], 'una causa debe ser anterior');
+  return Object.assign(s, { ms: (Date.now() - t0) / n });
+}
+let ultimo;
+for (const semilla of (v.SEMILLAS || '1').split(',').map(Number)) {
+  const s = ultimo = correr(semilla), k = {};
+  for (const e of s.ev) if (e.t >= 0) k[e.tipo] = (k[e.tipo] || 0) + 1;
+  console.log(`semilla ${semilla}: ${s.fin.texto} vivos por día ${s.historia.filter((_, i) => i % 48 === 0).map(h => h[1] + '/' + h[2] + 'z').join(' ')} ${s.ms.toFixed(3)} ms/paso`);
+  console.log(' ', Object.entries(k).sort((a, b) => b[1] - a[1]).map(q => q.join(':')).join(' '));
+  for (const a of R.arcos(s, 40)) { const t = R.aTexto(R.relato(s, a)); assert(!/undefined|NaN|null|\{/.test(t), 'texto roto: ' + t.match(/.{30}(undefined|NaN|null|\{).{30}/)); }
+  for (const p of s.personas) { const t = R.aTexto(R.biografia(s, p)); assert(!/undefined|NaN|null|\{/.test(t), 'biografía rota: ' + t); }
+}
+if (v.IGUAL) assert.deepStrictEqual(correr(ultimo.op.semilla).ev, ultimo.ev, 'la misma semilla debe contar lo mismo');
+for (const a of R.arcos(ultimo, +v.LEER || 0)) console.log('\n' + R.aTexto(R.relato(ultimo, a)));
+console.log('\nTodo bien.');
