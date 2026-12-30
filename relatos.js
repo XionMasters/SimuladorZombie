@@ -18,7 +18,7 @@
   function poner(texto, quien, nom) {
     return texto.replace(/\{(\d)\}/g, (_, k) => nom(quien[+k])).replace(/\{L(\d+)\}/g, (_, i) => nom(+i)).replace(/ de el /g, ' del ').replace(/ a el /g, ' al ').replace(/ y (?=H?[IÍií])/g, ' e ');
   }
-  const frase = (sim, e, nom) => mayus(poner(e.texto, e.quien, nom || nombrador(sim, e.quien)));
+  const frase = (sim, e, nom) => mayus(poner(e.texto, e.quien, nom || nombrador(sim, e.quien))) + (e.dicho ? `. ${e.dicho}` : ''); // "dicho": palabras de un personaje con IA
 
   function momento(sim, t) {
     const h = sim.hora(t);

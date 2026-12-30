@@ -1,3 +1,6 @@
 # Copia local de mapas: se vuelve a bajar sola
 mapas/
 __pycache__/
+# Configuración de la IA: tiene tu clave
+ia.json
+ia.tmp

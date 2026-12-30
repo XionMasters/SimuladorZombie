@@ -21,7 +21,7 @@ Se aceptan ideas, frases, avisos de errores y código. No hace falta saber progr
 
 4. Mandá un *pull request* contando qué cambia y por qué. Si es algo grande, abrí antes una idea para charlarlo.
 
-El proyecto no usa bibliotecas, ni modelos de lenguaje, ni archivos de audio. La intención es que siga así: se baja y funciona.
+El proyecto no usa bibliotecas ni archivos de audio, y los personajes con IA son opcionales. La intención es que siga así: se baja y funciona, sin claves ni cuentas.
 
 ## Agregar una situación nueva
 

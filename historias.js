@@ -190,7 +190,8 @@
       this.s = this.op.semilla >>> 0; this.t = 0; this.inicio = 9 * H;
       this.ev = []; this.personas = []; this.zombis = []; this.grupos = []; this.rutas = new Map(); this.cruces = new Map();
       this.cuenta = {}; this.frases = {}; this.telefonos = true; this.radio = false; this.fin = null; this.historia = []; this.zid = 0;
-      this.lugares(); this.poblar(); this.pasados(); this.arrancar(); this.medir();
+      this.consultas = []; this.preguntas = 0; this.voz = null;
+      this.lugares(); this.poblar(); this.pasados(); this.invitar(); this.arrancar(); this.medir();
     }
     rnd() {
       let t = this.s = (this.s + 0x6D2B79F5) | 0;
@@ -207,10 +208,13 @@
     /* ---------- hechos ---------- */
     // {0}, {1}… son personas. "sub" cuenta el mismo hecho como causa: "que {0} le había…".
     hecho(tipo, quien, texto, o = {}) {
+      const v = this.voz && quien.includes(this.voz.p) ? this.voz : null;
+      if (Array.isArray(texto) && v && texto.some(q => !q.includes('“'))) texto = texto.filter(q => !q.includes('“')); // ya trae sus propias palabras
       if (Array.isArray(texto)) texto = this.variante(tipo + texto.length, texto);
       this.cuenta[tipo] = (this.cuenta[tipo] || 0) + 1;
       const e = { id: this.ev.length, t: o.t === undefined ? this.t : o.t, tipo, quien: quien.map(p => p.id), texto, sub: o.sub || null, peso: o.peso || 1,
         causas: [...new Set((o.causas || []).filter(c => c !== null && c !== undefined))], nexo: o.nexo || null, b: o.b, x: quien[0] ? quien[0].x : 0, y: quien[0] ? quien[0].y : 0 };
+      if (v) { e.dicho = `“${v.digo}”, dice ${v.p.nombre}`; this.voz = null; }
       this.ev.push(e);
       for (const p of new Set(quien)) p.evs.push(e.id);
       return e.id;
@@ -238,6 +242,39 @@
       return this.duenos[b] ? `la casa de los ${this.duenos[b]}` : 'una casa vacía';
     }
     donde(p) { return p.b >= 0 && p.b === p.grupo.base ? (p.b === p.casa ? 'su casa' : 'su refugio') : p.b >= 0 ? this.nombreLugar(p.b) : this.calle(p); }
+
+    /* ---------- personajes con IA ---------- */
+    // Los elige entre quienes más tienen para decidir. No usa el azar: sin personajes de IA la partida es la misma de siempre.
+    invitar() {
+      for (const c of this.op.ia || []) {
+        const interes = p => (p.grupo.lider === p ? 2 + Math.min(p.grupo.m.length, 5) * 0.3 : 0) + (p.secreto ? 1.5 : 0) + (p.enfermo ? -1 : 0) + [...p.rel.values()].filter(r => r.malo !== null).length * 0.3;
+        const p = this.personas.filter(q => q.edad > 21 && q.edad < 66 && !q.ia && q.gen === c.gen && !q.grupo.m.some(x => x.ia)).sort((a, b) => interes(b) - interes(a) || a.id - b.id)[0];
+        if (!p) continue;
+        p.ia = { desc: c.desc || '', log: [] };
+        const n = String(c.nombre || '').replace(/[^\p{L}\p{M}' -]/gu, '').trim().slice(0, 24); if (n) p.nombre = n;
+      }
+    }
+    // Deja la decisión pendiente y frena la simulación. "seguir" recibe la opción elegida, o null para que decidan las reglas.
+    consultar(p, tipo, otro, texto, opciones, seguir) {
+      if (!p.ia || !this.op.preguntas || this.preguntas >= this.op.preguntas) return false;
+      this.preguntas++;
+      this.consultas.push({ p, tipo, otro, texto, opciones, seguir });
+      return true;
+    }
+    responder(r) {
+      const c = this.consultas.shift(), op = r && c.opciones.find(o => o[0] === r.opcion), l = s => String(s || '').replace(/[“”"«»{}<>\[\]]/g, '').replace(/\s+/g, ' ').trim();
+      if (c.p.estado === 'sano') {
+        let digo = op ? l(r.digo) : ''; if (digo.length > 160) digo = digo.slice(0, 160).replace(/\s\S*$/, '') + '…';
+        digo = digo.replace(/[.,;:]+$/, '');
+        c.p.ia.log.push({ t: this.t, texto: c.texto, eligio: op ? op[1] : null, pienso: op ? l(r.pienso) : '', digo });
+        this.voz = digo ? { p: c.p, digo } : null;
+        c.seguir(op ? op[0] : null);
+        this.voz = null;
+      }
+      return op ? op[0] : null;
+    }
+    raciones(g) { const d = Math.floor(this.stock[g.base].comida / g.m.length * 0.4 * 30 / 24); return d < 1 ? 'menos de un día' : d === 1 ? 'un día' : `unos ${d} días`; }
+    juntos(a, b) { return a.estado === 'sano' && b.estado === 'sano' && (a.b >= 0 ? a.b === b.b : dist(a, b) < 80); }
 
     /* ---------- vínculos ---------- */
     rel(a, b) {
@@ -497,7 +534,7 @@
     /* ---------- reloj ---------- */
     vivos() { return this.personas.filter(p => p.estado === 'sano'); }
     paso() {
-      if (this.fin) return;
+      if (this.fin || this.consultas.length) return;
       this.t += DT;
       const t = this.t, k = t / DT;
       this.afuera = this.personas.filter(p => p.estado === 'sano' && p.b < 0);
@@ -872,16 +909,24 @@
       }
       for (const [a, b] of [[p, q], [q, p]]) if (a.hambre > 0.6 && a.comida < 1 && b.comida >= 2 && this.t - (a.pidio || -D) > 14 * H) {
         a.pidio = this.t;
-        const af = this.af(b, a), mot = this.motivo(b, a);
         if (a.emp < 0.42 && this.fuerza([a]) > this.fuerza([b]) + 0.2) return this.robar(a, b);
-        if (b.emp * 0.7 + af * 0.6 > 0.45) {
+        if (this.consultar(b, 'compartir', a, `${a.nombre} ${a.apellido} te para en la calle y te pide algo de comer. Llevás ${Math.floor(b.comida)} raciones.`,
+          [['compartir', 'Darle parte de tu comida'], ['negar', 'Decirle que no']], o => this.juntos(a, b) && b.comida >= 1 && this.limosna(a, b, o))) return;
+        return this.limosna(a, b);
+      }
+      return this.juntarse(p, q);
+    }
+    limosna(a, b, orden) {
+        const af = this.af(b, a), mot = this.motivo(b, a);
+        if (orden ? orden === 'compartir' : b.emp * 0.7 + af * 0.6 > 0.45) {
           b.comida--; a.hambre -= 0.4;
           const e = this.hecho('comparte', [b, a], `{0} parte su comida al medio con {1}, ${af < -0.15 ? 'aunque no se lo perdonó' : 'que no come desde ayer'}`, { sub: '{0} había compartido su comida con {1}', peso: 2, causas: [mot], nexo: af < -0.15 ? 'pese' : 'gratitud' });
           this.siente(a, b, 0.35, e); return;
         }
         const e = this.hecho('niega', [b, a], ['{1} pide algo de comer. {0} esconde la mochila y sigue de largo', '{0} le dice a {1} que no tiene nada. La mochila pesa y se nota', '“Todos tenemos hambre”, le contesta {0} a {1}, y cruza la calle'], { sub: '{0} le había negado comida a {1}', peso: 2, causas: [mot], nexo: 'rencor' });
-        this.siente(a, b, -0.35, e); return;
-      }
+        this.siente(a, b, -0.35, e);
+    }
+    juntarse(p, q) {
       for (const [a, b] of [[p, q], [q, p]]) if (a.grupo.m.length === 1 && a.edad > 15 && b.grupo.base >= 0 && a.soc + this.af(a, b) > 0.45 && !a.mord) {
         const L = b.grupo.lider;
         if (!L || b.grupo.m.length > 11) continue;
@@ -926,10 +971,12 @@
         b.salud = Math.min(b.salud, 0.45) - 0.1; b.evHerida = e; b.culpable = a; this.siente(b, a, -0.8, e);
       }
     }
-    vengar(a, b, m) {
+    vengar(a, b, m, orden) {
+      if (orden === undefined && this.consultar(a, 'venganza', b, `Tenés enfrente a ${b.nombre} ${b.apellido}, de quien querías vengarte${m.por ? ` por la muerte de ${m.por.nombre}` : ''}.`,
+        [['perdonar', 'Bajar las manos y dejarlo pasar para siempre'], ['atacar', `Atacar a ${b.nombre}. Podés matar, herir o salir con heridas`]], o => this.juntos(a, b) && this.vengar(a, b, m, o))) return;
       a.metas = a.metas.filter(q => q !== m);
       const r = this.rnd();
-      if (a.emp * 0.7 + this.af(a, b) * 0.2 + (b.culpa > 0.6 ? 0.15 : 0) > 0.42 + r * 0.25) {
+      if (orden ? orden === 'perdonar' : a.emp * 0.7 + this.af(a, b) * 0.2 + (b.culpa > 0.6 ? 0.15 : 0) > 0.42 + r * 0.25) {
         const e = this.hecho('perdona', [a, b], [`{0} tiene a {1} enfrente, por fin. Baja las manos. “Andate antes de que me arrepienta”`, '{0} busca a {1} para matarlo y encuentra a alguien que tiembla. Se sienta al lado'.replace('matarlo', this.o(b, 'matarla', 'matarlo')), '{0} levanta el brazo, mira a {1} y lo baja. “Con esto vas a vivir vos”, dice'], { sub: '{0} había dejado ir a {1}', peso: 5, causas: [m.ev], nexo: 'rencor' });
         b.culpa = lim(b.culpa + 0.2); this.siente(b, a, 0.5, e); this.rel(a, b).af = -0.2; return;
       }
@@ -940,12 +987,24 @@
       // Quien debe una verdad la suelta cuando la vida lo pone al lado del otro.
       for (const [a, b] of [[culpable, victima], [victima, culpable]]) if (a.secreto && a.secreto.tipo === 'accidente' && a.secreto.de === b && this.rnd() < 0.7) return this.confesar(a, b, ev);
     }
-    confesar(a, b, ev) {
-      const s = a.secreto; a.secreto = null; a.culpa *= 0.5;
-      const perdona = b.emp + this.af(b, a) * 0.5 > 0.62;
+    confesar(a, b, ev, orden, reaccion) {
+      const s = a.secreto;
+      if (orden === undefined && a.ia) {
+        if (this.t < (a.callo || 0)) return;
+        if (this.consultar(a, 'confesar', b, `Estás a solas con ${b.nombre} ${b.apellido}. Vos manejabas el auto que mató a su hermano, y nunca se lo dijiste.`,
+          [['confesar', 'Contarle la verdad'], ['callar', 'Seguir guardando el secreto']], o => { if (!this.juntos(a, b) || a.secreto !== s) return; if (o === 'callar') a.callo = this.t + D; else this.confesar(a, b, ev, o); })) return;
+      }
+      if (reaccion === undefined && b.ia) {
+        const voz = this.voz;
+        if (this.consultar(b, 'perdonar', a, `${a.nombre} ${a.apellido} te acaba de confesar que manejaba el auto que mató a tu hermano.${voz ? ` Te dijo: “${voz.digo}”.` : ''}`,
+          [['perdonar', 'Perdonar'], ['rechazar', 'No perdonar']], o => { if (this.juntos(a, b) && a.secreto === s) { const e = this.ev[this.confesar(a, b, ev, orden || null, o)]; if (voz) e.dicho = `“${voz.digo}”, dice ${a.nombre}${e.dicho ? '. ' + e.dicho : ''}`; } })) return;
+      }
+      a.secreto = null; a.culpa *= 0.5;
+      const perdona = reaccion ? reaccion === 'perdonar' : b.emp + this.af(b, a) * 0.5 > 0.62;
       const e = this.hecho('confiesa', [a, b], perdona ? '{0} le confiesa a {1} que manejaba el auto que mató a su hermano. {1} tarda en contestar: “Ya lo sospechaba. Quedate”' : '{0} le confiesa a {1} que manejaba el auto que mató a su hermano. {1} no vuelve a mirarle la cara', { sub: '{0} le había confesado a {1} la verdad sobre el accidente', peso: 5, causas: [s.ev, ev], nexo: 'origen' });
       this.siente(b, a, perdona ? 0.2 : -1, e);
       if (!perdona && b.val > 0.6 && b.emp < 0.45) this.meta(b, 'vengarse', a, e);
+      return e;
     }
 
     /* ---------- techo ---------- */
@@ -980,10 +1039,14 @@
       }
       for (const q of g.m) if (q.estado === 'sano' && (q === L || !q.plan || q.plan.tipo === 'volver' || q.plan.tipo === 'seguir')) { q.plan = q === L ? plan : { tipo: 'seguir', b: plan.b }; q.prox = this.t; }
     }
-    pedirTecho(L, plan) {
+    pedirTecho(L, plan, orden) {
       const g = L.grupo, h = plan.h;
       if (h.base !== plan.b || !h.m.length || !h.lider || h === g) { this.buscarTecho(g); return; }
-      const gente = g.m.filter(q => q.b === L.b || dist(q, L) < 60), A = h.lider, [ok, c, porQuien] = this.aceptan(h, gente);
+      const gente = g.m.filter(q => q.b === L.b || dist(q, L) < 60), A = h.lider;
+      if (orden === undefined && this.consultar(A, 'puerta', L, `${L.nombre} ${L.apellido}${gente.length > 1 ? ` y ${gente.length - 1} más golpean` : ' golpea'} tu puerta y ${gente.length > 1 ? 'piden' : 'pide'} entrar. ${h.m.length > 1 ? `Adentro son ${h.m.length}` : 'Adentro no hay nadie más'} y la comida que queda alcanza para ${this.raciones(h)}.${gente.some(q => q.edad < 13) ? ' Hay chicos entre quienes piden entrar.' : ''}`,
+        [['abrir', 'Abrir y compartir la casa y la comida'], ['rechazar', 'No abrir']], o => L.estado === 'sano' && L.grupo === g && this.pedirTecho(L, plan, h.lider === A ? o : null))) return;
+      let [ok, c, porQuien] = this.aceptan(h, gente);
+      if (orden) ok = orden === 'abrir';
       const vienen = gente.length > 1 ? `{1} y ${gente.length === 2 ? 'otra persona' : `otras ${gente.length - 1} personas`}` : '{1}';
       if (ok) {
         const af = this.af(A, L);
@@ -993,7 +1056,7 @@
         this.stock[h.base].comida += gente.reduce((s, q) => { const n = q.comida; q.comida = 0; return s + n; }, 0);
         return;
       }
-      const dice = this.uno(['“No hay lugar”, dice', '“Sigan caminando, por favor”, dice', '“Tengo gente que cuidar”, dice', '“Acá no entra nadie más”, dice', '“Perdoname. No puedo”, dice', 'Apaga la vela y se queda en silencio']);
+      const dice = this.voz ? 'Apaga la vela' : this.uno(['“No hay lugar”, dice', '“Sigan caminando, por favor”, dice', '“Tengo gente que cuidar”, dice', '“Acá no entra nadie más”, dice', '“Perdoname. No puedo”, dice', 'Apaga la vela y se queda en silencio']);
       const odio = porQuien !== L && this.af(A, porQuien) < -0.1;
       const e = this.hecho('rechaza', odio ? [A, L, porQuien] : [A, L], `${vienen.charAt(0).toUpperCase() + vienen.slice(1)} ${this.variante('golpea', gente.length > 1 ? ['golpean la puerta de {0} y piden entrar', 'llegan corriendo a la casa de {0}', 'llaman a {0} por su nombre desde la vereda'] : ['golpea la puerta de {0} y pide entrar', 'llega corriendo a la casa de {0}', 'llama a {0} por su nombre desde la vereda'])}. ${dice.startsWith('“') ? dice + ' {0} sin abrir' : '{0} apaga la vela y se queda en silencio'}${odio ? '. Entre ellos vio a {2}' : ''}`, { sub: '{0} le había negado la entrada a {1}', peso: 4, causas: [c, plan.ev], nexo: c !== null && this.af(A, porQuien) < 0.1 ? 'rencor' : 'origen', b: h.base });
       A.culpa = lim(A.culpa + A.emp * 0.4);
@@ -1076,9 +1139,15 @@
         p.mord.visto = true;
         const otros = g.m.filter(q => q !== p && q.b === p.b);
         if (!otros.length) return;
-        if (p.emp * 0.6 + p.conf * 0.4 < 0.5 + p.miedo * 0.08) p.mord.oculta = this.hecho('oculta', [p, otros[0]], ['{0} vuelve a la casa, se baja la manga y dice que está bien', '{0} se lava la herida a escondidas y quema la venda', '“Me raspé con un alambre”, dice {0} cuando le preguntan', '{0} se sienta lejos de todos y contesta que es cansancio'], { sub: '{0} había escondido su mordida', peso: 3, causas: [p.mord.ev], nexo: 'origen' });
-        else this.juicio(p, otros, false);
+        if (this.consultar(p, 'mordida', null, `Volvés a la casa con una mordida que nadie vio. Sabés que en unas horas te vas a transformar. Adentro hay ${otros.length === 1 ? `otra persona: ${otros[0].nombre}` : `otras ${otros.length} personas`}.`,
+          [['mostrar', 'Mostrar la mordida y decir la verdad'], ['esconder', 'Bajarte la manga y decir que estás bien']], o => p.b >= 0 && p.mord && this.mostrar(p, p.grupo.m.filter(q => q !== p && q.b === p.b), o))) return;
+        this.mostrar(p, otros);
       }
+    }
+    mostrar(p, otros, orden) {
+        if (!otros.length) return;
+        if (orden ? orden === 'esconder' : p.emp * 0.6 + p.conf * 0.4 < 0.5 + p.miedo * 0.08) p.mord.oculta = this.hecho('oculta', [p, otros[0]], ['{0} vuelve a la casa, se baja la manga y dice que está bien', '{0} se lava la herida a escondidas y quema la venda', '“Me raspé con un alambre”, dice {0} cuando le preguntan', '{0} se sienta lejos de todos y contesta que es cansancio'], { sub: '{0} había escondido su mordida', peso: 3, causas: [p.mord.ev], nexo: 'origen' });
+        else this.juicio(p, otros, false);
     }
     juicio(p, otros, descubierta) {
       const L = p.grupo.lider === p ? otros.filter(q => q.edad > 15).sort((a, b) => this.puntaje(b) - this.puntaje(a))[0] : p.grupo.lider;
@@ -1091,12 +1160,24 @@
         for (const q of otros) this.siente(q, p, -0.2, e0);
         p.mord.oculta = null;
       }
-      if (!descubierta && p.val + p.emp > 1.15 && this.rnd() < 0.6) {
+      if (!descubierta && this.consultar(p, 'despedida', cerca, `Todos en la casa vieron tu mordida. En unas horas vas a ser un peligro para ${cerca.nombre} y los demás.`,
+        [['irse', 'Despedirte e irte antes de transformarte'], ['quedarse', `Quedarte y que decida ${L.nombre}`]], o => this.presentes(p, otros, l => this.irse(p, l, L, cerca, e0, false, o)))) return;
+      this.irse(p, otros, L, cerca, e0, descubierta);
+    }
+    // Sigue solo si, cuando llega la respuesta, la situación es la misma.
+    presentes(p, otros, f) { const l = otros.filter(q => q.estado === 'sano' && q.b === p.b); if (p.b >= 0 && p.mord && l.length) f(l); }
+    irse(p, otros, L, cerca, e0, descubierta, orden) {
+      if (!descubierta && (orden ? orden === 'irse' : p.val + p.emp > 1.15 && this.rnd() < 0.6)) {
         const e = this.hecho('sevasolo', [p, cerca], [`{0} muestra la mordida, abraza a ${this.con(p, cerca)} y se va antes de que oscurezca`, `{0} deja sus cosas sobre la mesa para ${this.con(p, cerca)} y sale sin hacer ruido`, `“Cuidalos”, le dice {0} a ${this.con(p, cerca)}, y cierra la puerta del lado de afuera`], { sub: '{0} se había ido para no poner a nadie en peligro', peso: 5, causas: [e0], nexo: 'origen' });
         for (const q of otros) { q.duelo = lim(q.duelo + this.af(q, p) * 0.6); }
         this.solo(p, e); return;
       }
-      if (cerca.emp * 0.5 + this.af(cerca, p) * 0.7 + L.emp * 0.3 - L.miedo * 0.2 + (this.rel(p, cerca).promesa ? 0.3 : 0) > 0.72) {
+      if (this.consultar(L, 'expulsar', p, `${p.nombre} ${p.apellido}, de tu casa, tiene una mordida. En unas horas se va a transformar. Decidís vos por ${otros.length === 1 ? 'los dos' : `las ${otros.length} personas que están adentro`}.`,
+        [['echar', `Pedirle a ${p.nombre} que se vaya ahora`], ['acompanar', `Dejar que se quede y acompañar a ${p.nombre} hasta el final`]], o => this.presentes(p, otros, l => l.includes(L) && this.sentencia(p, l, L, o ? L : cerca, e0, o)))) return;
+      this.sentencia(p, otros, L, cerca, e0);
+    }
+    sentencia(p, otros, L, cerca, e0, orden) {
+      if (orden ? orden === 'acompanar' : cerca.emp * 0.5 + this.af(cerca, p) * 0.7 + L.emp * 0.3 - L.miedo * 0.2 + (this.rel(p, cerca).promesa ? 0.3 : 0) > 0.72) {
         p.mord.acompana = this.hecho('acompana', [cerca, p], [`{0} decide quedarse al lado de ${this.con(cerca, p)} hasta el final`, `{0} pone una silla al lado de ${this.con(cerca, p)} y no se mueve más`, `“Nadie lo toca”, dice {0}, y se encierra con ${this.con(cerca, p)}`.replace('lo toca', this.o(p, 'la toca', 'lo toca'))], { sub: '{0} había prometido acompañar a {1}', peso: 4, causas: [e0, this.motivo(cerca, p), this.rel(p, cerca).promesa], nexo: 'origen' }); return;
       }
       const e = this.hecho('expulsa', [L, p], [`{0} abre la puerta y le pide a {1} que se vaya. Nadie dice nada`, '{0} le arma a {1} una mochila con agua y pan, y le señala la calle', '“Hay chicos acá”, dice {0} sin mirar a {1}'.replace('Hay chicos acá', otros.some(q => q.edad < 13) ? 'Hay chicos acá' : 'No me obligues')], { sub: '{0} había echado a {1}', peso: 4, causas: [e0, this.af(L, p) < 0 ? this.motivo(L, p) : null], nexo: 'origen' });
@@ -1225,10 +1306,16 @@
         if (a.estado !== 'sano') { p.metas = p.metas.filter(q => q !== m); return false; }
         if (a.grupo === g || this.t - (p.acecho || -D) < 12 * H || this.rnd() > 0.1 + p.val * 0.15 || a.b < 0) return false;
         p.acecho = this.t;
-        const e = this.hecho('acecha', m.por ? [p, a, m.por] : [p, a], `${m.por ? this.variante('acecha', ['{0} culpa a {1} por la muerte de {2}. Averigua dónde está y sale sin avisar', 'Desde que murió {2}, {0} piensa en una sola persona: {1}. Hoy sale a buscarla', '{0} promete sobre las cosas de {2} que {1} lo va a pagar. Sale sin despedirse']) : '{0} averigua dónde está {1} y sale sin avisar'}${p.arma ? `, con ${ARMAS[p.arma].f}` : ''}`, { sub: '{0} había salido a buscar venganza', peso: 3, causas: [m.ev], nexo: 'rencor' });
-        m.ev = e; p.plan = { tipo: 'vengarse', b: a.b, a, ev: e }; return true;
+        if (this.consultar(p, 'acecho', a, `Averiguaste dónde está ${a.nombre} ${a.apellido}.${m.por ? ` Le echás la culpa por la muerte de ${m.por.nombre}.` : ' No te olvidás de lo que te hizo.'}${p.arma ? ` Tenés ${ARMAS[p.arma].f}.` : ''}`,
+          [['salir', `Salir ahora a enfrentar a ${a.nombre}`], ['soltar', 'Dejar atrás la venganza']], o => { if (o === 'soltar') p.metas = p.metas.filter(q => q !== m); else if (a.estado === 'sano' && a.b >= 0 && p.b >= 0 && !p.plan) this.acechar(p, m); })) return true;
+        this.acechar(p, m); return true;
       }
       return false;
+    }
+    acechar(p, m) {
+        const a = m.a;
+        const e = this.hecho('acecha', m.por ? [p, a, m.por] : [p, a], `${m.por ? this.variante('acecha', ['{0} culpa a {1} por la muerte de {2}. Averigua dónde está y sale sin avisar', 'Desde que murió {2}, {0} piensa en una sola persona: {1}. Hoy sale a buscarla', '{0} promete sobre las cosas de {2} que {1} lo va a pagar. Sale sin despedirse']) : '{0} averigua dónde está {1} y sale sin avisar'}${p.arma ? `, con ${ARMAS[p.arma].f}` : ''}`, { sub: '{0} había salido a buscar venganza', peso: 3, causas: [m.ev], nexo: 'rencor' });
+        m.ev = e; p.plan = { tipo: 'vengarse', b: a.b, a, ev: e };
     }
     extranar(g, en) {
       if (this.t < 5 * H) return;
@@ -1245,6 +1332,12 @@
       if (!h) return;
       g.asalto = this.t;
       if (this.fuerza(ad) < this.fuerza(h.m) * (0.8 + this.rnd() * 0.5)) return; // no les da
+      const L = g.lider;
+      if (this.consultar(L, 'asalto', h.lider, `En tu casa ${this.stock[g.base].comida < g.m.length ? 'casi no queda comida' : 'la comida no va a durar'}. En la de ${h.lider.nombre} ${h.lider.apellido} hay, y ustedes son más fuertes.`,
+        [['asaltar', `Ir a sacarle la comida a ${h.lider.nombre} por la fuerza`], ['aguantar', 'No hacerlo y buscar otra salida']], o => { if (o !== 'aguantar' && L.grupo === g && g.lider === L && g.base >= 0 && h.base >= 0 && h.lider) this.asalto(g, h, ad.filter(q => q.estado === 'sano' && q.grupo === g && !q.plan)); })) return;
+      this.asalto(g, h, ad);
+    }
+    asalto(g, h, ad) {
       const L = g.lider, se = ad.find(p => p !== L && p.emp > 0.62);
       const e = this.hecho('planea', [L, h.lider, ...(se ? [se] : [])], `${g.banda ? '{0} señala la próxima casa: la de {1}' : this.variante('planea', ['No queda comida. {0} propone tomar la de {1}', '{0} lo dice sin mirar a nadie: en lo de {1} hay comida', 'Llevan un día con agua y sal. {0} dice que a {1} le sobra'])}${se ? '. {2} se niega a ir' : ''}`, { sub: '{0} había decidido robarle la comida a {1}', peso: 3, causas: [g.banda, L.evHambre, this.af(L, h.lider) < 0 ? this.motivo(L, h.lider) : null], nexo: 'rencor' });
       if (se) this.siente(se, L, -0.35, e);
@@ -1255,11 +1348,16 @@
       if (!h) return false;
       g.pidio = this.t;
       const A = h.lider;
-      if (A.emp * 0.6 + this.af(A, L) * 0.6 > 0.4) {
+      if (this.consultar(A, 'ayuda', L, `${L.nombre} ${L.apellido} manda a pedirte comida: en su casa casi no queda. La que hay en la tuya alcanza para ${this.raciones(h)}.`,
+        [['ayudar', 'Mandarle parte de la comida'], ['mentir', 'Decirle que a ustedes tampoco les alcanza']], o => { if (A.estado === 'sano' && L.estado === 'sano' && h.base >= 0 && g.base >= 0) this.ayudar(g, h, A, L, o); })) return true;
+      this.ayudar(g, h, A, L);
+      return true;
+    }
+    ayudar(g, h, A, L, orden) {
+      if (orden ? orden === 'ayudar' : A.emp * 0.6 + this.af(A, L) * 0.6 > 0.4) {
         const n = Math.min(6, Math.floor(this.stock[h.base].comida / 3)); this.stock[h.base].comida -= n; this.stock[g.base].comida += n;
         const e = this.hecho('ayuda', [A, L], [`{0} deja una bolsa con comida en la puerta de {1}`, `{0} manda a {1} una olla tapada con un repasador`, `{1} encuentra arroz y dos latas en el umbral. Reconoce la letra de {0} en la bolsa`], { sub: '{0} le había dado comida a {1}', peso: 3, causas: [this.motivo(A, L)], nexo: 'gratitud' }); this.siente(L, A, 0.4, e);
       } else { const e = this.hecho('niega', [A, L], ['{1} pide comida. {0} le dice que a ellos tampoco les alcanza. No es cierto', '{1} pide comida. {0} le jura que la despensa está vacía, y no la muestra'], { sub: '{0} le había mentido a {1} sobre la comida', peso: 3, causas: [this.motivo(A, L)], nexo: 'rencor' }); this.siente(L, A, -0.4, e); }
-      return true;
     }
 
     // Lo que pasa puertas adentro. Como mucho un hecho por vez.
@@ -1268,8 +1366,13 @@
       for (const p of ad) if (p.secreto && p.secreto.tipo === 'amante' && en.includes(p.secreto.de) && (en.includes(p.secreto.con) ? this.rnd() < 0.2 : p.secreto.juntos && this.rnd() < 0.05)) {
         const s = p.secreto, D0 = s.de, e = this.hecho('engano', [D0, p, s.con], ['{0} descubre lo que había entre {1} y {2}', '{0} ve cómo {1} mira a {2}. De golpe entiende los últimos meses', 'A {1} se le escapa el nombre de {2}. {0} deja el plato en la mesa'], { sub: '{0} había descubierto lo de {1} y {2}', peso: 5, causas: [s.juntos, s.ev], nexo: 'origen' });
         p.secreto = null; this.siente(D0, p, -1, e); this.siente(D0, s.con, -0.9, e); p.culpa = lim(p.culpa + 0.4);
+        const irse = () => this.partir(D0, g, e, `{0} no pasa ni una noche más bajo el mismo techo que {1}`, p);
+        if (this.consultar(D0, 'engano', p, `Acabás de descubrir que ${p.nombre}, tu pareja, y ${s.con.nombre} ${s.con.apellido} se veían a escondidas.`,
+          [['irse', 'Irte de la casa'], ['vengarse', `Prometerte que ${s.con.nombre} lo va a pagar`], ['quedarse', 'Quedarte y tragarte la bronca']], o => {
+            if (o === 'vengarse') this.meta(D0, 'vengarse', s.con, e); else if (o !== 'quedarse' && D0.grupo === g && g.base >= 0 && D0.b === g.base) irse();
+          })) return true;
         if (D0.emp < 0.45 && D0.val > 0.6) this.meta(D0, 'vengarse', s.con, e);
-        else if (this.rnd() < 0.6) this.partir(D0, g, e, `{0} no pasa ni una noche más bajo el mismo techo que {1}`, p);
+        else if (this.rnd() < 0.6) irse();
         return true;
       }
       for (const p of ad) if (p.secreto && p.secreto.tipo === 'accidente' && en.includes(p.secreto.de) && this.rnd() < 0.05) { this.confesar(p, p.secreto.de, null); return true; }
@@ -1277,7 +1380,10 @@
         const q = ad.find(x => x !== p); if (!q) continue;
         const e = this.hecho('hallaComida', [q, p], ['{0} encuentra la comida que escondía {1} mientras los demás pasaban hambre', '{0} mueve un mueble y encuentra las latas de {1}. Llama a los demás', '{0} sigue a {1} de noche y ve dónde guarda la comida'.replace(' de noche', '')], { sub: '{0} había encontrado la comida que escondía {1}', peso: 4, causas: [p.acapara], nexo: 'origen' });
         st.comida += p.escondida; p.escondida = 0; for (const x of en) this.siente(x, p, -0.5, e);
-        if (L && L !== p && L.emp + this.af(L, p) < 0.55) { const e2 = this.hecho('expulsa', [L, p], ['{0} no levanta la voz. Le señala la puerta a {1}', '{0} pone las latas en la mesa, una por una, y le dice a {1} que se vaya', '“Mis hijos también tenían hambre”, dice {0}. {1} no contesta y se va'.replace('Mis hijos también tenían', 'Todos teníamos')], { sub: '{0} había echado a {1}', peso: 4, causas: [e], nexo: 'origen' }); this.siente(p, L, -0.7, e2); p.echado = e2; this.solo(p, e2); p.grupo.intentos = 0; }
+        const echar = () => { const e2 = this.hecho('expulsa', [L, p], ['{0} no levanta la voz. Le señala la puerta a {1}', '{0} pone las latas en la mesa, una por una, y le dice a {1} que se vaya', '“Mis hijos también tenían hambre”, dice {0}. {1} no contesta y se va'.replace('Mis hijos también tenían', 'Todos teníamos')], { sub: '{0} había echado a {1}', peso: 4, causas: [e], nexo: 'origen' }); this.siente(p, L, -0.7, e2); p.echado = e2; this.solo(p, e2); p.grupo.intentos = 0; };
+        if (L && L !== p && this.consultar(L, 'robo', p, `${p.nombre} ${p.apellido} escondía comida mientras en tu casa pasaban hambre. Todos esperan que decidas.`,
+          [['echar', `Echar a ${p.nombre}`], ['perdonar', `Dejar que ${p.nombre} se quede`]], o => { if (o !== 'perdonar' && p.estado === 'sano' && p.grupo === g && L.grupo === g) echar(); })) return true;
+        if (L && L !== p && L.emp + this.af(L, p) < 0.55) echar();
         return true;
       }
       // Rencores que conviven

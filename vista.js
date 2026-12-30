@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const { Historia, ARMAS } = Historias, R = Relatos, $ = id => document.getElementById(id);
-  const COLOR = { sano: '#2563b8', mord: '#d98a00', zombi: '#c22455', muerto: '#7d8894' };
+  const COLOR = { sano: '#2563b8', mord: '#d98a00', zombi: '#c22455', muerto: '#7d8894', ia: '#6b3fa0' };
   const SITIO = { comisaria: 'Comisaría', salud: 'Hospital', farmacia: 'Farmacia', escuela: 'Escuela', iglesia: 'Iglesia', comida: 'Almacén', ferreteria: 'Ferretería', armeria: 'Armería' };
   const lienzo = $('mapa'), g = lienzo.getContext('2d'), fondo = document.createElement('canvas');
   let mapa = null, sim = null, centro = null, vista = { x: 0, y: 0, k: 1 }, sucio = true, corriendo = false, vel = 600, deuda = 0;
@@ -83,6 +83,10 @@
     g.fillStyle = COLOR.zombi; g.beginPath();
     for (const z of sim.zombis) if (z.vivo && z.b < 0) { const [ax, ay] = corrido(z), x = px(ax), y = py(ay), q = r * 1.4; g.moveTo(x, y - q); g.lineTo(x + q, y); g.lineTo(x, y + q); g.lineTo(x - q, y); g.closePath(); }
     g.fill();
+    for (const p of sim.personas) if (p.ia && p.estado === 'sano' && p !== elegido) {
+      const [ax, ay] = p.b >= 0 ? [p.x, p.y] : corrido(p), x = px(ax), y = py(ay); if (!ver(x, y)) continue;
+      g.strokeStyle = COLOR.ia; g.lineWidth = 2.5 * d; g.beginPath(); g.arc(x, y, 9 * d, 0, 7); g.stroke(); rotulo(p.nombre, x, y - 20 * d, COLOR.ia, 11);
+    }
     if (elegido && elegido.estado === 'sano') {
       const [ax, ay] = elegido.b >= 0 ? [elegido.x, elegido.y] : corrido(elegido), x = px(ax), y = py(ay);
       g.strokeStyle = '#14386b'; g.lineWidth = 3 * d; g.beginPath(); g.arc(x, y, 12 * d, 0, 7); g.stroke(); rotulo(elegido.nombre, x, y - 26 * d, '#14386b', 13);
@@ -132,7 +136,7 @@
     if (p.b >= 0) return p.b === p.grupo.base ? (p.b === p.casa ? 'En su casa' : 'En su refugio') : 'Esperando en un edificio';
     return 'En la calle';
   }
-  const fila = p => el('button', { className: 'persona', onclick: () => elegir(p, true) }, marca(p), el('span', {}, `${p.nombre} ${p.apellido}, ${p.edad}`, el('small', { textContent: `${mayus(sim.oficio(p))}. ${haciendo(p)}` })));
+  const fila = p => el('button', { className: 'persona', onclick: () => elegir(p, true) }, marca(p), el('span', {}, `${p.nombre} ${p.apellido}, ${p.edad}${p.ia ? ' (IA)' : ''}`, el('small', { textContent: `${mayus(sim.oficio(p))}. ${haciendo(p)}` })));
   const mayus = s => s.charAt(0).toUpperCase() + s.slice(1);
   const barra = (t, v) => { const i = el('i'); i.style.width = Math.round(Math.max(0, Math.min(1, v)) * 100) + '%'; return el('div', { className: 'rasgo' }, el('span', { textContent: t }), el('div', { className: 'riel suave' }, i)); };
   function cuerpoRelato(r) {
@@ -149,7 +153,7 @@
     if (!ya && (t - ultimo < (pestana === 'historias' ? 2500 : 500) || apretado)) { $('reloj').textContent = sim.reloj(); return; }
     ultimo = t; $('reloj').textContent = sim.reloj();
     const v = sim.personas.filter(p => p.estado === 'sano').length;
-    $('resumen').textContent = `${v} con vida de ${sim.personas.length}. ${sim.zombis.filter(z => z.vivo).length} zombis a la vista.`;
+    $('resumen').textContent = `${v} con vida de ${sim.personas.length}. ${sim.zombis.filter(z => z.vivo).length} zombis a la vista.${sim.op.ia.length ? ` IA: ${sim.preguntas} de ${topeIA} consultas${tokens ? `, ${tokens.toLocaleString('es-AR')} tokens` : ''}.` : ''}`;
     if (sim.fin && $('fin').hidden) { $('fin').hidden = false; $('fin').textContent = sim.fin.texto; pausar(false); $('play').disabled = true; $('play').textContent = 'Terminó'; $('momento').hidden = true; }
     ({ historias: pintarHistorias, personas: pintarPersonas, cronica: pintarCronica })[pestana]();
   }
@@ -184,7 +188,7 @@
         el('p', { className: 'nota', textContent: e ? `${l.length ? `${l.length} adentro.` : 'No hay nadie.'} Quedan ${Math.round(st.comida)} raciones${st.armas.length ? `, ${st.armas.length} armas` : ''}${st.remedios ? ` y ${st.remedios} dosis de remedios` : ''}.` : 'Gente con algo que perder o que esconder. También podés hacer clic en cualquier persona o casa del mapa.' }), ...l.map(fila));
       return;
     }
-    const p = elegido, f = p.id + haciendo(p) + p.evs.length + estado(p) + Math.round(p.miedo * 10) + Math.round(p.duelo * 10) + Math.round(p.culpa * 10) + Math.round(p.hambre * 10) + siguiendo;
+    const p = elegido, f = p.id + haciendo(p) + p.evs.length + estado(p) + Math.round(p.miedo * 10) + Math.round(p.duelo * 10) + Math.round(p.culpa * 10) + Math.round(p.hambre * 10) + siguiendo + (p.ia ? p.ia.log.length : '');
     if (f === firma) return; firma = f;
     const vive = p.estado === 'sano', bio = R.biografia(sim, p), c = el('button', { textContent: 'Copiar su historia', onclick: () => copiar(bio, c) });
     const quiere = p.metas.map(m => m.tipo === 'encontrar' ? `Encontrar a ${sim.parentesco(p, m.a) || ''} ${m.a.nombre}`.replace('  ', ' ') : `Vengarse de ${m.a.nombre}`);
@@ -196,6 +200,7 @@
     caja.replaceChildren(
       el('div', { className: 'botones' }, el('button', { textContent: 'Volver', onclick: () => { elegido = null; siguiendo = false; mostrar('personas'); } }), vive ? el('button', { textContent: siguiendo ? 'Dejar de seguir' : 'Seguir en el mapa', onclick: () => { siguiendo = !siguiendo; if (siguiendo) { vista.k = Math.max(vista.k, 1.7 * dpr()); sucio = true; } firma = ''; pintar(true); } }) : null, c),
       cuerpoRelato(bio),
+      ...(p.ia ? [el('h2', { textContent: 'Lo que decidió con IA' }), ...(p.ia.log.length ? p.ia.log.map(q => el('div', { className: 'decision' }, el('time', { textContent: sim.reloj(q.t) }), el('p', { textContent: q.texto }), el('p', {}, el('strong', { textContent: q.eligio ? q.eligio + '.' : 'La IA no respondió: decidieron las reglas.' })), q.pienso ? el('p', { textContent: `Pensó: ${q.pienso}` }) : null, q.digo ? el('p', { textContent: `Dijo: “${q.digo}”` }) : null)) : [el('p', { className: 'nota', textContent: 'Todavía no le tocó ninguna decisión difícil.' })])] : []),
       ...(vive ? [el('h2', { textContent: 'Ahora' }), el('p', { className: 'datos' }, marca(p), ` ${haciendo(p)}.${lleva.length ? ` Lleva ${lleva.join(', ')}.` : ''}${quiere.length ? ` Quiere: ${quiere.join('; ').toLowerCase().replace(/(^|\s)(a su \S+ |de |a )(\S)/g, (_, x, y, z) => x + y + z.toUpperCase())}.` : ''}`),
         ...(sec ? [el('p', { className: 'datos', textContent: 'Secreto: ' + sec })] : []),
         barra('Hambre', p.hambre), barra('Salud', p.salud), barra('Miedo', p.miedo), barra('Duelo', p.duelo), barra('Culpa', p.culpa)] : []),
@@ -216,7 +221,7 @@
 
   /* ---------- lugar ---------- */
   let pedido = 0;
-  async function traer(u) { const r = await fetch(u), j = await r.json(); if (!r.ok) throw new Error(j.error || 'No se pudo completar el pedido.'); return j; }
+  async function traer(u, o) { const r = await fetch(u, o), j = await r.json(); if (!r.ok) throw new Error(j.error || 'No se pudo completar el pedido.'); return j; }
   async function cargar(c) {
     centro = c; const n = ++pedido, radio = +$('radio').value; $('empezar').disabled = true;
     aviso(`Bajando el mapa de ${c.nombre}. Puede tardar hasta un minuto.`, true);
@@ -242,6 +247,70 @@
   document.querySelectorAll('[data-lugar]').forEach(b => { b.onclick = () => { const [lat, lon, nombre] = b.dataset.lugar.split(','); cargar({ lat: +lat, lon: +lon, nombre }); }; });
   $('inventada').onclick = () => cargar({ nombre: 'Ciudad inventada' });
 
+  /* ---------- personajes con IA ---------- */
+  let cfgIA = null, topeIA = 0, tokens = 0, esperando = null, fallas = 0, pensarHasta = 0, pensador = null;
+  const enviar = (u, d) => traer(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+  const NOTA_IA = {
+    claude: 'La clave se crea en platform.claude.com y se paga por uso. Queda en el archivo ia.json de tu computadora.',
+    compatible: 'Sirve para OpenAI y para otros servicios con el mismo formato. Poné la dirección hasta /v1 y el nombre exacto del modelo. La clave queda en el archivo ia.json de tu computadora.',
+    ollama: 'Gratis y sin clave. Necesitás tener Ollama abierto y un modelo descargado.',
+  };
+  function pintarIA(editar) {
+    const n = +$('cuantosIA').value, caja = $('elencoIA'), listo = cfgIA && cfgIA.tipo && !editar;
+    $('cajaIA').hidden = !n;
+    while (caja.children.length > n) caja.lastChild.remove();
+    while (caja.children.length < n) {
+      const k = caja.children.length + 1, sel = el('select', { className: 'gen', ariaLabel: `Personaje ${k}: ella o él` }, el('option', { value: 'f', textContent: 'Ella' }), el('option', { value: 'm', textContent: 'Él' })); sel.value = k % 2 ? 'f' : 'm';
+      caja.append(el('div', { className: 'elenco' }, sel, el('input', { type: 'text', className: 'nombre', maxLength: 24, placeholder: `Nombre del personaje ${k} (opcional)`, ariaLabel: `Nombre del personaje ${k}` }), el('input', { type: 'text', className: 'desc', maxLength: 300, placeholder: 'Cómo es (opcional). Ej.: miente cuando tiene miedo', ariaLabel: `Cómo es el personaje ${k}` })));
+    }
+    $('ajustesIA').hidden = !!listo; $('botonesIA').hidden = !listo;
+    if (listo) $('estadoIA').textContent = `Listo: ${cfgIA.modelo} (${{ claude: 'Claude', compatible: new URL(cfgIA.url).hostname, ollama: 'en tu computadora' }[cfgIA.tipo]}).`;
+  }
+  function camposIA() {
+    const t = $('tipoIA').value, igual = cfgIA && cfgIA.tipo === t;
+    $('filaUrl').hidden = t === 'claude'; $('filaClave').hidden = t === 'ollama';
+    $('urlIA').value = igual ? cfgIA.url : cfgIA ? cfgIA.bases[t] : ''; $('modeloIA').value = igual ? cfgIA.modelo : cfgIA ? cfgIA.modelos[t] : '';
+    $('claveIA').value = ''; $('claveIA').placeholder = igual && cfgIA.tieneClave ? 'Ya guardada. Escribí otra para cambiarla' : '';
+    $('modeloIA').placeholder = t === 'ollama' ? 'Nombre del modelo descargado' : 'Nombre exacto del modelo'; $('notaIA').textContent = NOTA_IA[t]; $('estadoIA').textContent = ''; $('modelosIA').replaceChildren();
+    if (t === 'ollama') buscarModelos();
+  }
+  async function buscarModelos() {
+    try {
+      const { modelos } = await enviar('/api/ia/modelos', { url: $('urlIA').value });
+      if ($('tipoIA').value !== 'ollama') return;
+      $('modelosIA').replaceChildren(...modelos.map(value => el('option', { value })));
+      if (!$('modeloIA').value && modelos.length) $('modeloIA').value = modelos[0];
+      $('estadoIA').textContent = modelos.length ? `Modelos encontrados: ${modelos.join(', ')}.` : 'Ollama está abierto, pero no tiene modelos descargados.';
+    } catch (e) { if ($('tipoIA').value === 'ollama') $('estadoIA').textContent = e.message; }
+  }
+  $('cuantosIA').onchange = async () => {
+    if (+$('cuantosIA').value && !cfgIA) { try { cfgIA = await traer('/api/ia'); } catch (e) { aviso(e.message); } $('tipoIA').value = (cfgIA && cfgIA.tipo) || 'claude'; camposIA(); }
+    pintarIA();
+  };
+  $('tipoIA').onchange = camposIA; $('urlIA').onchange = () => { if ($('tipoIA').value === 'ollama') buscarModelos(); };
+  $('cambiarIA').onclick = () => { $('tipoIA').value = cfgIA.tipo; pintarIA(true); camposIA(); };
+  $('borrarIA').onclick = async () => { try { cfgIA = await enviar('/api/ia/borrar', {}); camposIA(); pintarIA(); $('estadoIA').textContent = 'Configuración borrada.'; } catch (e) { aviso(e.message); } };
+  $('probarIA').onclick = async () => {
+    const b = $('probarIA'); b.disabled = true; $('estadoIA').textContent = 'Probando con una pregunta corta…';
+    try { cfgIA = await enviar('/api/ia/guardar', { tipo: $('tipoIA').value, url: $('urlIA').value, modelo: $('modeloIA').value, clave: $('claveIA').value }); $('claveIA').value = ''; pintarIA(); }
+    catch (e) { $('estadoIA').textContent = e.message; }
+    b.disabled = false;
+  };
+  const elenco = () => [...$('elencoIA').children].map(c => ({ gen: c.querySelector('.gen').value, nombre: c.querySelector('.nombre').value.trim(), desc: c.querySelector('.desc').value.trim() }));
+  function cartelIA(t, p) { pensador = p || null; $('pensando').textContent = t; $('pensando').hidden = !t; }
+  $('pensando').onclick = () => { if (pensador) elegir(pensador, true); };
+  async function preguntar() {
+    const s = esperando = sim, c = s.consultas[0]; let r = null, error = '';
+    cartelIA(`${c.p.nombre} está decidiendo…`, c.p); pensarHasta = Infinity;
+    if (topeIA) { try { r = await enviar('/api/ia/decidir', IA.armar(s, c)); } catch (e) { error = e.message; } }
+    if (sim !== s) return; // empezó otra partida
+    esperando = null; deuda = 0;
+    if (r) { fallas = 0; tokens += r.tokens; } else if (error && ++fallas >= 3) { s.op.preguntas = 0; aviso(`${error} Falló tres veces: desde ahora deciden las reglas.`); } else if (error) aviso(`${error} Esta vez deciden las reglas.`);
+    const op = s.responder(r), q = c.p.ia.log[c.p.ia.log.length - 1];
+    if (op && q && c.p.estado === 'sano') { cartelIA(`${c.p.nombre} elige: ${q.eligio.charAt(0).toLowerCase() + q.eligio.slice(1)}.${q.pienso ? ` “${q.pienso.replace(/\.$/, '')}”` : ''}`, c.p); pensarHasta = performance.now() + 7000; if ($('freno').checked) { frenoHasta = Math.max(frenoHasta, performance.now() + 5000); } } else cartelIA('');
+    firma = '';
+  }
+
   /* ---------- sonido ---------- */
   let tiros = 0, ultimoAmbiente = 0;
   try { $('sonido').checked = localStorage.getItem('sonido') !== 'no'; } catch { /* sin permiso para guardar */ }
@@ -263,14 +332,17 @@
   /* ---------- correr ---------- */
   $('inicio').onsubmit = ev => {
     ev.preventDefault(); if (!mapa) return;
-    sim = new Historia(mapa, { semilla: +$('semilla').value || 1, poblacion: +$('pob').value, dias: +$('dias').value, presion: +$('presion').value });
+    const ia = elenco();
+    if (ia.length && !(cfgIA && cfgIA.tipo && $('ajustesIA').hidden)) { $('estadoIA').textContent = 'Antes de empezar, probá la conexión con la IA. O elegí "Ninguno" para jugar sin IA.'; $('probarIA').focus(); return; }
+    topeIA = +$('topeIA').value; tokens = fallas = 0; esperando = null; cartelIA('');
+    sim = new Historia(mapa, { ia, preguntas: ia.length ? topeIA : 0, semilla: +$('semilla').value || 1, poblacion: +$('pob').value, dias: +$('dias').value, presion: +$('presion').value });
     const con = sim.personas.filter(p => p.edad > 17), pick = (f, n) => con.filter(p => f(p) && !destacadas.includes(p)).slice(0, n).forEach(p => destacadas.push(p));
-    destacadas = []; pick(p => p.secreto && p.secreto.tipo === 'amante', 2); pick(p => p.secreto && p.secreto.tipo === 'accidente', 2); pick(p => p.oficio === 'policia', 2); pick(p => p.enfermo, 1); pick(p => /medicina|enfermeria/.test(p.oficio), 1); pick(p => p.emp < 0.2 && p.val > 0.6, 1); pick(p => p.oficio === 'docente', 1);
+    destacadas = sim.personas.filter(p => p.ia); pick(p => p.secreto && p.secreto.tipo === 'amante', 2); pick(p => p.secreto && p.secreto.tipo === 'accidente', 2); pick(p => p.oficio === 'policia', 2); pick(p => p.enfermo, 1); pick(p => /medicina|enfermeria/.test(p.oficio), 1); pick(p => p.emp < 0.2 && p.val > 0.6, 1); pick(p => p.oficio === 'docente', 1);
     elegido = null; casa = -1; leyendo = null; siguiendo = false; deuda = 0; visto = sim.ev.length; tiros = 0; Sonido.empezar(); frenoHasta = frenoLibre = 0; sucio = true;
     $('inicio').hidden = true; $('panel').hidden = $('barra').hidden = false; $('fin').hidden = $('momento').hidden = true; $('play').disabled = false;
     mostrar('personas'); pausar(true);
   };
-  function otra() { sim = null; leyendo = null; pausar(false); sucio = true; $('inicio').hidden = false; $('panel').hidden = $('barra').hidden = $('momento').hidden = true; $('reloj').textContent = ''; $('semilla').value = (+$('semilla').value || 0) + 1; document.querySelector('aside').scrollTop = 0; }
+  function otra() { sim = null; esperando = null; cartelIA(''); leyendo = null; pausar(false); sucio = true; $('inicio').hidden = false; $('panel').hidden = $('barra').hidden = $('momento').hidden = true; $('reloj').textContent = ''; $('semilla').value = (+$('semilla').value || 0) + 1; document.querySelector('aside').scrollTop = 0; }
   function pausar(v) { corriendo = v; $('play').textContent = sim && sim.fin ? 'Terminó' : v ? 'Pausar' : 'Seguir'; }
   $('play').onclick = () => pausar(!corriendo);
   document.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { vel = +b.dataset.v; deuda = 0; frenoHasta = 0; document.querySelectorAll('[data-v]').forEach(o => o.setAttribute('aria-pressed', o === b)); }; });
@@ -288,11 +360,13 @@
   let antes = performance.now();
   function cuadro(ahora) {
     const dt = Math.min(0.1, (ahora - antes) / 1000); antes = ahora;
-    if (sim && corriendo) {
+    if (sim && sim.consultas.length && !esperando) preguntar();
+    if (!$('pensando').hidden && ahora > pensarHasta) cartelIA('');
+    if (sim && corriendo && !sim.consultas.length) {
       const v = ahora < frenoHasta ? Math.min(60, vel) : vel;
       deuda = Math.min(deuda + dt * v / 2, v * 0.1);
       const tope = performance.now() + 20;
-      while (deuda >= 1 && !sim.fin && performance.now() < tope) { sim.paso(); deuda--; if (sim.ev.length > visto && novedades(ahora)) break; }
+      while (deuda >= 1 && !sim.fin && performance.now() < tope) { sim.paso(); deuda--; if (sim.consultas.length) break; if (sim.ev.length > visto && novedades(ahora)) break; }
     }
     if (!$('momento').hidden && ahora > frenoHasta && corriendo) $('momento').hidden = true;
     if (sim && sim.tiros > tiros) { tiros = sim.tiros; Sonido.disparo(desde(sim.tiroEn)); }

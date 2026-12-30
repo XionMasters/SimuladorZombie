@@ -2,7 +2,7 @@
 
 Un brote zombi en el mapa real de tu barrio, contado como historias. Cada vecino tiene oficio, familia, carácter, pasado y secretos, y decide por su cuenta. Vos mirás qué hacen y leés lo que les pasó.
 
-Funciona en tu computadora, es gratis y no usa modelos de lenguaje: todo sale de reglas.
+Funciona en tu computadora y es gratis: todo sale de reglas. Si querés, podés sumar [personajes manejados por una IA](#personajes-con-ia-opcional).
 
 ![El mapa de San Antonio de Areco con las casas ocupadas y los zombis en las calles. Al costado, el relato “Lo que Pedro le hizo a Iván”.](docs/captura.png)
 
@@ -58,6 +58,29 @@ Cada hecho guarda qué lo causó. El narrador parte de un final fuerte y sigue e
 
 El resultado cambia mucho según el lugar y el número de historia: con 300 personas, 5 días y zombis en "Normal", en las pruebas llegaron al rescate entre 12 y 211. Con "Muchos" puede no quedar casi nadie. En las partidas de 8 días el ejército tira comida.
 
+## Personajes con IA (opcional)
+
+De fábrica no se usa ninguna IA. Si en **Personajes con IA** elegís de 1 a 5, esas personas deciden con un modelo de lenguaje en los momentos difíciles: abrir la puerta, mostrar una mordida, echar a alguien, confesar, compartir comida, perdonar o vengarse. Lo que dicen aparece en los relatos, y lo que pensaron, en su ficha. Podés ponerles nombre y contar cómo son.
+
+La pantalla te pide qué IA usar:
+
+| Opción | Qué necesitás | Costo |
+|---|---|---|
+| Claude | Una clave de [Anthropic](https://platform.claude.com) | Por uso |
+| Otro servicio compatible con OpenAI | Dirección, modelo y clave | El de ese servicio |
+| [Ollama](https://ollama.com) | El programa abierto y un modelo descargado | Gratis, en tu computadora |
+
+- **Clave:** se guarda sin cifrar en `ia.json`, en la carpeta del proyecto. Git ignora ese archivo y la página no puede leerlo. No lo compartas. Se borra con **Borrar configuración**.
+- **Datos:** con un servicio externo viaja la situación del personaje, incluido lo que escribiste sobre él. Con Ollama no sale nada de tu computadora.
+- **Gasto:** hay un máximo de consultas por partida y un contador a la vista. En las pruebas, con 5 personajes hubo entre 5 y 25 consultas por partida.
+- **Tiempo:** la simulación frena mientras la IA piensa.
+- **Si falla:** esa decisión la toman las reglas. Después de tres fallas seguidas, la partida sigue sin IA.
+- **Repetición:** con IA, el mismo número de historia puede terminar distinto.
+
+Esta parte es nueva: se probó con una IA simulada, todavía no con cada servicio real. Si algo falla, [avisá](https://github.com/XionMasters/SimuladorZombie/issues/new?template=error.yml), sin pegar tu clave.
+
+La IA solo elige entre las opciones que le da el programa, y recibe solo lo que ese personaje sabe.
+
 ## Modo multitud: cómo decide cada persona
 
 - **Carácter:** valentía, empatía, sociabilidad, prudencia y confianza, cada una con un valor propio.
@@ -79,7 +102,7 @@ No hace falta saber programar: una situación que te gustaría ver o una frase m
 
 ## Límites
 
-- Las decisiones salen de reglas y rasgos, no de un modelo de lenguaje. Los textos son plantillas.
+- Salvo en los personajes con IA, las decisiones salen de reglas y rasgos, y los textos son plantillas.
 - Los números están ajustados para que la simulación sea interesante. No predicen epidemias ni conductas reales.
 - La población se estima por los edificios. Donde OpenStreetMap no tiene las casas dibujadas, el programa las inventa sobre las calles y lo avisa.
 - Todos se mueven por las calles. Las barricadas no se rompen y las patrullas no se quedan sin munición.
@@ -96,7 +119,8 @@ Es JavaScript sin bibliotecas y un servidor chico en Python. Las pruebas usan No
 - `mapa.js`: convierte los datos de OpenStreetMap en calles y edificios.
 - `app.js`, `index.html`, `estilo.css`: pantalla del modo multitud.
 - `servidor.py`: servidor local y copia de mapas.
-- `prueba.js` y `prueba_historias.js`: pruebas de los dos motores (`node prueba_historias.js`).
+- `ia.py`: conexión con la IA y configuración. `ia.js`: lo que se le cuenta a la IA sobre cada personaje.
+- `prueba.js` y `prueba_historias.js`: pruebas de los dos motores (`node prueba_historias.js`). `prueba_ia.js`: personajes con una IA simulada, sin internet ni gasto.
 
 ## Licencia
 

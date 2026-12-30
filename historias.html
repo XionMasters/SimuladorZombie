@@ -14,6 +14,7 @@
   <div id="cartel"><strong id="lugar">Cargando…</strong><span id="reloj"></span></div>
   <div id="aviso" role="status" hidden></div>
   <button id="momento" hidden></button>
+  <button id="pensando" role="status" hidden></button>
   <div id="zoom"><button id="mas" aria-label="Acercar">+</button><button id="menos" aria-label="Alejar">−</button></div>
   <div id="barra" hidden>
     <button id="play" class="fuerte">Pausar</button>
@@ -49,6 +50,26 @@
     <input id="semilla" type="number" min="1" max="999999" value="1">
     <p class="nota">El mismo número con los mismos ajustes cuenta siempre lo mismo. Cambialo para conocer a otra gente.</p>
     <p class="nota" id="notaLugares"></p>
+    <label for="cuantosIA">Personajes con IA</label>
+    <select id="cuantosIA"><option value="0">Ninguno: gratis y sin configurar nada</option><option value="1">1 personaje</option><option value="2">2 personajes</option><option value="3">3 personajes</option><option value="4">4 personajes</option><option value="5">5 personajes</option></select>
+    <div id="cajaIA" hidden>
+      <p class="nota">Una IA decide por esas personas en los momentos difíciles y escribe lo que piensan y dicen. El resto sigue con reglas. Con IA, el mismo número de historia puede terminar distinto.</p>
+      <div id="elencoIA"></div>
+      <div id="ajustesIA">
+        <label for="tipoIA">Qué IA usar</label>
+        <select id="tipoIA"><option value="claude">Claude, con clave de Anthropic</option><option value="compatible">Otro servicio compatible con OpenAI, con clave</option><option value="ollama">Un modelo en tu computadora, con Ollama</option></select>
+        <div id="filaUrl"><label for="urlIA">Dirección</label><input id="urlIA" type="text" spellcheck="false" autocomplete="off"></div>
+        <label for="modeloIA">Modelo</label>
+        <input id="modeloIA" type="text" list="modelosIA" spellcheck="false" autocomplete="off"><datalist id="modelosIA"></datalist>
+        <div id="filaClave"><label for="claveIA">Clave</label><input id="claveIA" type="password" autocomplete="off" spellcheck="false"></div>
+        <p class="nota" id="notaIA"></p>
+        <button type="button" id="probarIA" class="ancho">Probar conexión y guardar</button>
+      </div>
+      <p class="nota" id="estadoIA" role="status"></p>
+      <div class="fila chicos" id="botonesIA" hidden><button type="button" id="cambiarIA">Cambiar</button><button type="button" id="borrarIA">Borrar configuración</button></div>
+      <label for="topeIA">Máximo de consultas por partida</label>
+      <select id="topeIA"><option>10</option><option selected>30</option><option>60</option></select>
+    </div>
     <button id="empezar" class="fuerte ancho" disabled>Empezar</button>
     <p class="nota"><a href="index.html">Ir al modo multitud</a>, con miles de habitantes.</p>
   </form>
@@ -68,6 +89,7 @@
 <script src="mapa.js"></script>
 <script src="historias.js"></script>
 <script src="relatos.js"></script>
+<script src="ia.js"></script>
 <script src="sonido.js"></script>
 <script src="vista.js"></script>
 </body>

@@ -15,6 +15,8 @@ import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import ia
+
 BASE = Path(__file__).resolve().parent
 CACHE = BASE / "mapas"
 AGENTE = "SimuladorBrote/1.0 (uso local)"
@@ -24,7 +26,7 @@ OVERPASS = [
     "https://overpass.private.coffee/api/interpreter",
 ]
 ESTATICOS = {"/", "/index.html", "/estilo.css", "/motor.js", "/mapa.js", "/app.js",
-             "/historias.html", "/historias.js", "/relatos.js", "/sonido.js", "/vista.js", "/historias.css"}
+             "/historias.html", "/historias.js", "/ia.js", "/relatos.js", "/sonido.js", "/vista.js", "/historias.css"}
 candado = threading.Lock()
 
 
@@ -107,6 +109,42 @@ class Manejador(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(cuerpo)
 
+    def propio(self):
+        # Solo atiende a esta página: otro sitio abierto en el navegador no puede usar la IA configurada.
+        puerto = self.server.server_address[1]
+        hosts = {f"localhost:{puerto}", f"127.0.0.1:{puerto}"}
+        origen = self.headers.get("Origin")
+        return self.headers.get("Host") in hosts and (origen is None or origen in {"http://" + h for h in hosts})
+
+    def do_POST(self):
+        largo = self.headers.get("Content-Length", "")
+        if not self.propio() or self.headers.get("Content-Type", "").split(";")[0] != "application/json" or not largo.isdigit() or int(largo) > 60_000:
+            self.close_connection = True
+            return self.send_error(403)
+        try:
+            d = json.loads(self.rfile.read(int(largo)))
+            if not isinstance(d, dict):
+                raise ValueError("se esperaba un objeto")
+            if self.path == "/api/ia/guardar":
+                c = ia.armar(d)
+                prueba = ia.probar(c)  # solo se guarda si funciona
+                ia.guardar(c)
+                r = {**ia.publica(c), "prueba": prueba}
+            elif self.path == "/api/ia/borrar":
+                ia.borrar()
+                r = ia.publica()
+            elif self.path == "/api/ia/modelos":
+                r = {"modelos": ia.modelos_locales(d.get("url"))}
+            elif self.path == "/api/ia/decidir":
+                r = ia.decidir(d)
+            else:
+                return self.send_error(404)
+            self.responder(200, json.dumps(r).encode())
+        except ValueError as e:
+            self.responder(400, json.dumps({"error": str(e)}).encode())
+        except (ia.ErrorIA, OSError) as e:
+            self.responder(502, json.dumps({"error": str(e)}).encode())
+
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         if not u.path.startswith("/api/"):
@@ -117,6 +155,10 @@ class Manejador(SimpleHTTPRequestHandler):
         try:
             if u.path == "/api/buscar":
                 self.responder(200, buscar(q["q"][:120]))
+            elif u.path == "/api/ia":
+                if not self.propio():
+                    return self.send_error(403)
+                self.responder(200, json.dumps(ia.publica()).encode())
             elif u.path == "/api/mapa":
                 lat, lon, radio = float(q["lat"]), float(q["lon"]), int(q["radio"])
                 if not (-90 <= lat <= 90 and -180 <= lon <= 180 and 200 <= radio <= 2000):
