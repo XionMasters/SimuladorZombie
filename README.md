@@ -1,14 +1,43 @@
 # Simulador de brote zombi
 
-Simula un brote en un lugar real. Las calles salen de OpenStreetMap. Hay dos modos:
+Un brote zombi en el mapa real de tu barrio, contado como historias. Cada vecino tiene oficio, familia, carácter, pasado y secretos, y decide por su cuenta. Vos mirás qué hacen y leés lo que les pasó.
 
-- **Historias** (se abre primero): de 100 a 600 vecinos durante varios días, con oficio, familia, pasado, secretos, armas y hambre. El programa cuenta por escrito lo que les pasó.
-- **Multitud**: hasta 12.000 habitantes durante las primeras horas.
+Funciona en tu computadora, es gratis y no usa modelos de lenguaje: todo sale de reglas.
 
-## Abrirlo
+> **Antes de todo esto:** Micaela dejó afuera de un negocio a Abril hace tres años.
+>
+> **El segundo día.** Abril y otras 3 personas golpean la puerta de Micaela y piden entrar. “Sigan caminando, por favor”, dice Micaela sin abrir. Le pesaba todavía que Micaela había dejado afuera de un negocio a Abril. Mirta se transforma, sin nadie cerca, en Calle 9.
+>
+> **El tercer día.** Al mediodía, Abril mata a Micaela en su refugio.
 
-Doble clic en `iniciar.bat`. Necesita Python 3 (no hay que instalar nada más) y abre http://localhost:8130/historias.html.
-Para cerrarlo, cerrá la ventana negra. Los mapas ya bajados quedan en `mapas/` y funcionan sin internet.
+*Fragmento de un relato escrito por el programa. Mirta era la hija de Abril.*
+
+## Dos modos
+
+- **Historias** (se abre primero): de 100 a 600 vecinos durante 3, 5 u 8 días, hasta que llega el rescate. Buscan comida, armas y remedios, esconden mordidas, traicionan, perdonan y se vengan. El programa lo cuenta por escrito.
+- **Multitud**: hasta 12.000 habitantes durante las primeras horas del brote.
+
+Las calles y los edificios salen de OpenStreetMap: podés buscar cualquier ciudad, barrio o pueblo.
+
+## Cómo usarlo
+
+Necesitás [Python 3](https://www.python.org/downloads/) (probado con 3.11) y un navegador. No hay que instalar nada más.
+
+1. Bajá el proyecto con **Code → Download ZIP** y descomprimilo, o clonalo:
+
+   ```
+   git clone https://github.com/XionMasters/SimuladorZombie.git
+   ```
+
+2. En Windows, hacé doble clic en `iniciar.bat`. En otros sistemas, abrí una terminal en la carpeta y ejecutá:
+
+   ```
+   python3 servidor.py
+   ```
+
+3. Se abre http://localhost:8130/historias.html. Elegí un lugar y apretá **Empezar**.
+
+Para cerrarlo, cerrá la ventana del servidor. La primera vez que abrís un lugar hace falta internet; después el mapa queda guardado en `mapas/`. También hay una ciudad inventada que no necesita conexión.
 
 ## Modo historias
 
@@ -46,6 +75,8 @@ De esas reglas salen rescates, grupos, mordidas ocultas, expulsiones (a veces in
 - Con muchas historias leídas vas a reconocer frases: son plantillas combinadas.
 
 ## Archivos
+
+Es JavaScript sin bibliotecas y un servidor chico en Python. Las pruebas usan Node.js.
 
 - `historias.js`: reglas del modo historias. `relatos.js`: el narrador. `sonido.js`: ambiente, música y efectos. `vista.js`, `historias.html`, `historias.css`: su pantalla.
 - `motor.js`: reglas del modo multitud. Acá se ajusta el comportamiento (`pesos`, `atacar`, `morder`).
