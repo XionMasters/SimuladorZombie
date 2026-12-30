@@ -64,6 +64,15 @@ El resultado cambia mucho según el lugar y el número de historia: con 300 pers
 
 De esas reglas salen rescates, grupos, mordidas ocultas, expulsiones (a veces injustas) y familiares abandonados.
 
+## Se aceptan ideas y ayuda
+
+No hace falta saber programar: una situación que te gustaría ver o una frase mejor ya suman.
+
+- [Contar una idea](https://github.com/XionMasters/SimuladorZombie/issues/new?template=idea.yml)
+- [Avisar de un error](https://github.com/XionMasters/SimuladorZombie/issues/new?template=error.yml)
+- [Ver las ideas abiertas](https://github.com/XionMasters/SimuladorZombie/issues)
+- [Guía para participar](CONTRIBUTING.md), con un ejemplo para agregar tu propia situación
+
 ## Límites
 
 - Las decisiones salen de reglas y rasgos, no de un modelo de lenguaje. Los textos son plantillas.

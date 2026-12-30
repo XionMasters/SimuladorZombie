@@ -1,0 +1,28 @@
+name: Tengo una idea
+description: Una situación, un oficio, una frase o cualquier cosa que haría mejores las historias.
+title: "Idea: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: No hace falta saber programar. Contala como te salga.
+  - type: textarea
+    id: idea
+    attributes:
+      label: ¿Qué te gustaría que pase?
+      placeholder: "Por ejemplo: que alguien toque la campana de la iglesia para alejar a los zombis de una casa."
+    validations:
+      required: true
+  - type: textarea
+    id: consecuencias
+    attributes:
+      label: ¿Qué podría provocar después?
+      description: Las mejores situaciones tienen consecuencias. Quién se enoja, quién se salva, qué se rompe.
+    validations:
+      required: false
+  - type: textarea
+    id: frases
+    attributes:
+      label: ¿Se te ocurre alguna frase para contarlo?
+    validations:
+      required: false

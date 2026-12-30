@@ -1,0 +1,34 @@
+name: Encontré un error
+description: Algo no funciona, se ve mal o una historia no tiene sentido.
+title: "Error: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: paso
+    attributes:
+      label: ¿Qué pasó?
+      description: Si es una historia que no tiene sentido, pegá el texto.
+    validations:
+      required: true
+  - type: dropdown
+    id: modo
+    attributes:
+      label: ¿En qué modo?
+      options: ["Historias", "Multitud", "Al abrir el programa"]
+    validations:
+      required: true
+  - type: input
+    id: partida
+    attributes:
+      label: Lugar, número de historia, personas y días
+      description: Con los mismos datos se repite la misma partida, así que ayuda mucho a encontrar el error. Si es cerca de tu casa, no hace falta que pongas el lugar exacto.
+      placeholder: San Antonio de Areco, historia 3, 300 personas, 5 días
+    validations:
+      required: false
+  - type: input
+    id: equipo
+    attributes:
+      label: Sistema y navegador
+      placeholder: Windows 11, Chrome
+    validations:
+      required: false
