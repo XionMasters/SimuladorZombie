@@ -171,6 +171,30 @@
     return p ? `${p.nombre}: ${sim.oficio(p)}, ${p.edad} años.` : '';
   }
 
+  /* ---------- el corte del amanecer ---------- */
+  // Cuántas ventanas siguen encendidas, qué costó el último día y quién espera a alguien que ya cayó.
+  // "previo" es lo que devolvió el amanecer anterior; "gente", a quienes se sigue.
+  // CORTES: qué parte de las luces separa las tres respuestas, según la dificultad (pocos, normal, muchos) y la noche.
+  // Salen de 36 partidas de 300 personas y 5 días, para que ninguna respuesta sea la obvia.
+  const CORTES = [[[0.87, 0.92]], [[0.79, 0.83], [0.81, 0.86], [0.75, 0.83], [0.49, 0.64]], [[0.73, 0.77], [0.72, 0.77], [0.51, 0.63], [0.32, 0.42]]];
+  function amanecer(sim, previo, gente = []) {
+    const vivos = sim.vivos(), dia = sim.dia(), luces = sim.ocup.filter(o => [...o].some(q => q.estado === 'sano')).length, ultimo = dia > sim.op.dias;
+    const cayeron = previo ? previo.vivos - vivos.length : sim.personas.length - vivos.length, lineas = [];
+    lineas.push(cayeron <= 0 ? 'Desde ayer no cayó nadie.' : cayeron === 1 ? 'Desde ayer cayó una persona.' : `Desde ayer cayeron ${cayeron} personas.`);
+    const espera = vivos.flatMap(p => p.metas.filter(m => m.tipo === 'encontrar' && m.a.estado !== 'sano' && !p.sabe.has(m.a.id)).map(m => [p, m.a, (gente.includes(p) ? 5 : 0) + sim.af(p, m.a) - (previo && previo.espera.includes(m.a.id) ? 9 : 0)])).sort((a, b) => b[2] - a[2] || a[0].id - b[0].id)[0];
+    if (espera) { const [p, a] = espera, l = sim.parentesco(p, a); lineas.push(`${p.nombre} ${p.apellido} todavía busca a ${l ? l + ' ' : ''}${a.nombre}. No sabe que ya es tarde.`); }
+    const pr = sim.op.presion, tabla = CORTES[pr < 0.8 ? 0 : pr < 1.2 ? 1 : 2], corte = tabla[Math.max(0, Math.min(dia - 2, tabla.length - 1))];
+    const alto = Math.max(2, Math.ceil(luces * corte[1])), bajo = Math.max(1, Math.min(alto - 1, Math.ceil(luces * corte[0])));
+    const opciones = ultimo || luces < 4 ? [] : [[alto, Infinity, `${alto} o más`], [bajo, alto - 1, bajo === alto - 1 ? String(bajo) : `De ${bajo} a ${alto - 1}`], [0, bajo - 1, `Menos de ${bajo}`]];
+    return { dia, luces, espera: [...(previo ? previo.espera : []), ...(espera ? [espera[1].id] : [])], vivos: vivos.length, cayeron, ultimo, lineas, opciones, dicho: null, titulo: `${ultimo ? 'Último amanecer' : `Amanece el ${NUM[dia - 1] || dia + '.º'} día`}. ${luces === 1 ? 'Queda una ventana encendida' : luces ? `Quedan ${luces} ventanas encendidas` : 'No queda ninguna ventana encendida'}.` };
+  }
+  // Qué pasó con lo que dijiste ayer. Sin puntos: solo se cuenta.
+  function respuesta(previo, hoy) {
+    if (!previo || previo.dicho === null) return '';
+    const [min, max, texto] = previo.opciones[previo.dicho], n = hoy.luces;
+    return `Dijiste “${texto.charAt(0).toLowerCase() + texto.slice(1)}”. ${n >= min && n <= max ? 'Así fue.' : n < min ? 'Fue peor.' : 'Fue mejor de lo que pensabas.'}`;
+  }
+
   /* ---------- epílogo: qué dejó la partida ---------- */
   // Quién le falla a quién en cada hecho: [quien falla, víctima].
   const TRAICION = { abandona: [0, 1], rechaza: [0, 1], roba: [0, 1], asalta: [0, 1], expulsa: [0, 1], mata: [0, 1], engano: [1, 0] };
@@ -227,6 +251,6 @@
 
   const aTexto = r => [r.titulo.toUpperCase(), ...r.intro, ...r.dias.map(d => `${d.titulo}\n${d.frases.join(' ')}`), r.cierre].join('\n\n');
 
-  const api = { arcos, relato, biografia, epilogo, epilogoTexto, memoria, frase, destino, aTexto, rasgo };
+  const api = { arcos, relato, biografia, epilogo, epilogoTexto, memoria, amanecer, respuesta, frase, destino, aTexto, rasgo };
   if (typeof module !== 'undefined') module.exports = api; else raiz.Relatos = api;
 })(typeof self !== 'undefined' ? self : this);

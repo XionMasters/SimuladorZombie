@@ -52,6 +52,7 @@ Para cerrarlo, cerrá la ventana del servidor. La primera vez que abrís un luga
 - **Velocidad:** en **Auto** pasa rápido lo tranquilo y va lento cuando quienes seguís corren peligro. Una partida de 5 días dura unos 10 minutos. También podés fijarla en ×60, ×600 o ×3000.
 - **Frenar en momentos importantes:** cuando pasa algo grave baja la velocidad, marca el lugar, nombra a la gente y recuerda qué arrastra. Después el mapa vuelve a donde estaba.
 - **Noche:** el barrio se oscurece y se ven las ventanas de las casas con gente. El segundo día se corta la luz y quedan velas.
+- **Amanecer:** cada día, a las 6, el mapa se aleja y cuenta las ventanas que siguen encendidas, cuánta gente cayó y quién busca a alguien que ya no va a volver. Pregunta cuántas quedarán mañana, sin puntaje. Si no tocás nada, sigue solo. Se apaga junto con **Frenar en momentos importantes**.
 - **Asedios:** el anillo alrededor de una casa muestra cuánto aguanta la puerta. Si adentro está alguien a quien seguís, la simulación frena.
 - **Película:** al terminar, toda la partida en 20 segundos vista desde arriba.
 - **Sonido:** viento, grillos, música que se tensa cuando hay zombis cerca y efectos según lo que pasa. Se genera en el navegador, sin archivos de audio, y se apaga desde la barra.

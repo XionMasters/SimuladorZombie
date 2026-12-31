@@ -23,8 +23,18 @@ function revisar(s) {
 }
 function correr(semilla) {
   const s = new Historia(mapa, { semilla, poblacion: +v.POB || 300, dias: +v.DIAS || 5, presion: +v.PRESION || 1 }), t0 = Date.now();
-  let n = 0;
-  while (!s.fin) { s.paso(); if (++n % 1800 === 0) revisar(s); assert(n < 1e6, 'no termina'); }
+  let n = 0, previo = null; const albas = [];
+  while (!s.fin) {
+    s.paso();
+    if (s.dia() > albas.length + 1 && s.hora() >= 6 && !s.fin) {
+      const a = R.amanecer(s, previo, s.personas.slice(0, 3)), t = [a.titulo, ...a.lineas, ...a.opciones.map(o => o[2])].join(' '); assert(!/undefined|NaN|null|\{/.test(t), 'amanecer roto: ' + t);
+      for (let k = 0; k <= a.luces + 3 && a.opciones.length; k++) assert.strictEqual(a.opciones.filter(o => k >= o[0] && k <= o[1]).length, 1, 'cada resultado cae en una sola respuesta');
+      if (previo) { const r = R.respuesta(previo, a), [min, max] = previo.opciones[previo.dicho] || []; if (r) assert.strictEqual(/Así fue/.test(r), a.luces >= min && a.luces <= max); }
+      a.dicho = a.opciones.length ? albas.length % 3 : null; albas.push(a); previo = a;
+    }
+    if (++n % 1800 === 0) revisar(s); assert(n < 1e6, 'no termina'); }
+  if (s.fin.como !== 'nadie') { assert.strictEqual(albas.length, s.op.dias); assert(previo.ultimo && !previo.opciones.length); }
+  if (v.EPILOGO) for (const a of albas) console.log(a.titulo, a.lineas.join(' '), a.opciones.map(o => o[2]).join(' / '));
   revisar(s);
   for (const e of s.ev) for (const c of e.causas) assert(c < e.id && s.ev[c], 'una causa debe ser anterior');
   return Object.assign(s, { ms: (Date.now() - t0) / n });
