@@ -125,7 +125,10 @@
   /* ---------- la casa abierta ---------- */
   // Al acercarse, el techo se desvanece. "dentro" guarda dónde se dibuja cada quien; "abiertas", cuánto se abrió cada casa.
   let dentro = new Map(), abiertas = new Map();
-  const donde = p => dentro.get(p) || (p.b >= 0 ? [p.x, p.y] : corrido(p));
+  const donde = p => dentro.get(p) || (p.b >= 0 ? [p.x, p.y] : p.horda && marcha(p) ? tropel(p) : corrido(p));
+  // Una horda camina toda junta: se la abre un poco para que de lejos se vea que son muchos.
+  const marcha = z => z.vivo && z.b < 0 && z.asedio < 0 && !z.presa && z.ruido && z.ruido.x === 0 && z.ruido.y === 0;
+  function tropel(z) { const a = z.id * 2.4, m = Math.sqrt((z.id % 13 + 0.5) / 13) * Math.max(3.5, Math.min(18, 13 * dpr() / vista.k)); return [z.x + Math.cos(a) * m, z.y + Math.sin(a) * m]; }
   const apertura = (b, k = vista.k) => k < 3 * dpr() ? 0 : Math.min(lim01((k / dpr() - 3) / 2), lim01((Casas.plano(mapa, b).lado * k / dpr() - 75) / 45));
   const zoomCasa = b => { medidas(); return Math.min(40 * dpr(), Math.max(5.5 * dpr(), Math.min(lienzo.width, lienzo.height) * 0.5 / Casas.plano(mapa, b).lado)); };
   function mirando(b) { const v = viaje ? viaje.a : vista, e = mapa.edificios[b]; return apertura(b, v.k) > 0.5 && Math.hypot(v.x - e.x, v.y - e.y) < Casas.plano(mapa, b).lado; }
@@ -203,7 +206,7 @@
       const l = sanosEn(b), conocidos = l.filter(p => p === elegido || equipo.tiene(p)); if (!conocidos.length) continue;
       const orden = [...new Set([...conocidos, ...l])], e = mapa.edificios[b], mas = orden.length - 2;
       avisadas.add(clave); foco = { b }; evMomento = { quien: orden.map(p => p.id) }; marcaMomento = { x: e.x, y: e.y, nombres: orden.slice(0, 3).map(p => p.nombre), t0: ahora };
-      cartel(`${a.n === 1 ? 'Un zombi golpea' : `${a.n} zombis golpean`} la puerta. Adentro ${l.length === 1 ? 'está' : 'están'} ${orden.length === 1 ? orden[0].nombre : orden.length === 2 ? `${orden[0].nombre} y ${orden[1].nombre}` : `${orden[0].nombre}, ${orden[1].nombre} y ${mas === 1 ? 'otra persona' : `otras ${mas} personas`}`}.`.replace(/ y (?=H?[IÍií])/g, ' e '), '¿Aguanta?');
+      cartel(`${a.n === 1 ? 'Un zombi golpea' : `${a.n} zombis golpean`} la puerta. Adentro ${l.length === 1 ? 'está' : 'están'} ${orden.length === 1 ? orden[0].nombre : orden.length === 2 ? `${orden[0].nombre} y ${orden[1].nombre}` : `${orden[0].nombre}, ${orden[1].nombre} y ${mas === 1 ? 'otra persona' : `otras ${mas} personas`}`}.`.replace(/ y (?=H?[IÍií])/g, ' e '), (() => { const z = sim.zombis.find(z => z.vivo && z.b < 0 && z.asedio === b && sim.trajo(z)); return z ? `${a.n === 1 ? 'Lo' : 'Los'} atrajo el disparo de ${sim.trajo(z).p.nombre}. ¿Aguanta?` : '¿Aguanta?'; })());
       velFreno = 120; frenoHasta = ahora + 14000; frenoLibre = ahora + 20000; deuda = 0; irA(e.x, e.y, b); break;
     }
   }
@@ -219,6 +222,50 @@
     if (!calma.matches) for (const q of destellos) {
       const [x, y, r] = aro(q.b, d), u = (ahora - q.t0) / 700; g.globalAlpha = (1 - u) * 0.8; g.lineWidth = 3 * d; g.strokeStyle = q.cayo ? NOCTURNO.zombi : noche > 0.5 ? '#ffffff' : '#14386b';
       g.beginPath(); g.arc(x, y, r * (1 + u * (q.cayo ? 1.6 : 0.5)), 0, 7); g.stroke(); g.globalAlpha = 1;
+    }
+  }
+
+  /* ---------- el ruido ---------- */
+  // Cada disparo abre una onda hasta donde se oye. Los zombis que van hacia un ruido se dibujan como flechas que lo apuntan.
+  let ondas = [], oidos = 0, hordasVistas = 0, horda = null;
+  function oir(ahora) {
+    let suyo = null;
+    for (; oidos < sim.disparos.length; oidos++) { const q = sim.disparos[oidos]; ondas.push({ q, t0: ahora }); if (q.oyen >= 3 && (q.p === elegido || equipo.tiene(q.p)) && (!suyo || q.oyen > suyo.oyen)) suyo = q; }
+    if (ondas.length > 12) ondas = ondas.slice(-12);
+    for (; hordasVistas < sim.hordas.length; hordasVistas++) horda = sim.hordas[hordasVistas];
+    if (horda && sim.t - horda.t > 1800) horda = null; // si había otra pausa, el aviso espera un rato; después ya es viejo
+    if ((!suyo && !horda) || !$('freno').checked || sim.fin || foco || ahora < frenoHasta + 400) return false;
+    if (suyo) {
+      evMomento = { quien: [suyo.p.id] }; marcaMomento = { x: suyo.x, y: suyo.y, nombres: [suyo.p.nombre], t0: ahora };
+      cartel(`${suyo.p.nombre} dispara. ${suyo.oyen} zombis lo escuchan.`, 'Ahora van hacia ahí.');
+      if (ondas.length) ondas[ondas.length - 1].t0 = ahora + 500; // que la onda se vea al llegar la cámara
+      encarar({ x: suyo.x, y: suyo.y, k: Math.min(lienzo.width, lienzo.height) / (suyo.r * 2.5) });
+    } else {
+      evMomento = null; marcaMomento = { x: horda.x, y: horda.y, nombres: [], horda, t0: ahora };
+      cartel(`Una horda de ${horda.n} entró al barrio.`, 'Va hacia el centro.'); encarar(general()); horda = null;
+    }
+    velFreno = 60; frenoHasta = ahora + 5000; frenoLibre = ahora + 12000; deuda = 0; return true;
+  }
+  function encarar(v) { if (siguiendo || arr) return; if (!previa) previa = { ...(viaje ? viaje.a : vista) }; mover(v); }
+  function dibujarOndas(ahora, noche, d) {
+    ondas = ondas.filter(o => ahora - o.t0 < 1300);
+    for (const { q, t0 } of ondas) {
+      const u = lim01((ahora - t0) / 1300), x = px(q.x), y = py(q.y), v = calma.matches ? 1 : 1 - (1 - u) * (1 - u), R0 = q.r * vista.k; if (ahora < t0) continue;
+      g.strokeStyle = noche > 0.5 ? '#ffe9a8' : '#8a4b00'; g.lineWidth = 3 * d;
+      for (const k of calma.matches ? [1] : [1, 0.66, 0.33]) { g.globalAlpha = (1 - u) * 0.85 * k; g.beginPath(); g.arc(x, y, R0 * v * k, 0, 7); g.stroke(); }
+      if (u < 0.2 && !calma.matches) { g.globalAlpha = 1 - u * 5; g.fillStyle = '#fff3c4'; g.beginPath(); g.arc(x, y, 9 * d, 0, 7); g.fill(); }
+    }
+    // Un hilo tenue une a cada zombi con el disparo que lo llama.
+    g.globalAlpha = 0.35; g.strokeStyle = noche > 0.5 ? NOCTURNO.zombi : COLOR.zombi; g.lineWidth = 1.2 * d; g.setLineDash([4 * d, 5 * d]); g.beginPath();
+    for (const z of sim.zombis) if (z.vivo && z.b < 0 && z.asedio < 0 && z.ruido && z.oyo && z.oyo.x === z.ruido.x && z.oyo.y === z.ruido.y) { const [a, b] = donde(z); g.moveTo(px(a), py(b)); g.lineTo(px(z.ruido.x), py(z.ruido.y)); }
+    g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    for (const h of sim.hordas) {
+      if (sim.t - h.t > 3 * 3600) continue;
+      const l = h.z.filter(marcha); if (l.length < 4) continue;
+      // El rótulo va donde está el grueso: el zombi del medio, no el promedio con los rezagados.
+      const x = l.map(z => z.x).sort((a, b) => a - b)[l.length >> 1], y = l.map(z => z.y).sort((a, b) => a - b)[l.length >> 1];
+      if (marcaMomento && marcaMomento.horda === h) { marcaMomento.x = x; marcaMomento.y = y; }
+      rotulo(`Horda de ${l.length}`, px(x), py(y) - Math.max(34 * d, 9 * vista.k), COLOR.zombi, 12);
     }
   }
 
@@ -285,7 +332,7 @@
       if (vista.k > 1.3 * d && abre < 0.5) { const x = px(e.x), y = py(e.y); if (ver(x, y) && n) { g.fillStyle = N ? (z ? '#ffffff' : '#3a2200') : '#14386b'; g.font = `600 ${11 * d}px Bahnschrift, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, x, y); } }
     });
     dibujarAdentro(noche, velas, ahora, r, d);
-    dibujarAsedios(ahora, noche, d);
+    dibujarAsedios(ahora, noche, d); dibujarOndas(ahora, noche, d);
     if (casa >= 0 && !abiertas.has(casa)) { g.strokeStyle = tinta; g.lineWidth = 3 * d; g.beginPath(); trazo(g, mapa.edificios[casa].p, true); g.stroke(); }
     const puestos = [];
     for (const u in sim.lug) for (const b of sim.lug[u]) {
@@ -302,7 +349,9 @@
     }
     if (noche > 0) { for (const z of sim.zombis) if (z.vivo && z.b < 0) { const [ax, ay] = donde(z), x = px(ax), y = py(ay); if (ver(x, y)) brillo(g, LUZ.roja, x, y, r * 4.5, noche * 0.75); } g.globalAlpha = 1; }
     g.fillStyle = C.zombi; g.beginPath();
-    for (const z of sim.zombis) if (z.vivo && z.b < 0) { const [ax, ay] = donde(z), x = px(ax), y = py(ay), q = r * 1.4; g.moveTo(x, y - q); g.lineTo(x + q, y); g.lineTo(x, y + q); g.lineTo(x - q, y); g.closePath(); }
+    for (const z of sim.zombis) if (z.vivo && z.b < 0) { const [ax, ay] = donde(z), x = px(ax), y = py(ay), q = r * 1.4;
+      if (z.ruido && !z.presa && z.asedio < 0) { const c = Math.atan2(z.ruido.y - z.y, z.ruido.x - z.x), f = q * 1.35, en = a => [x + Math.cos(c + a) * f, y + Math.sin(c + a) * f]; g.moveTo(...en(0)); g.lineTo(...en(2.5)); g.lineTo(x - Math.cos(c) * f * 0.3, y - Math.sin(c) * f * 0.3); g.lineTo(...en(-2.5)); g.closePath(); continue; }
+      g.moveTo(x, y - q); g.lineTo(x + q, y); g.lineTo(x, y + q); g.lineTo(x - q, y); g.closePath(); }
     g.fill();
     for (const p of sim.personas) if (p.ia && p.estado === 'sano' && p !== elegido) {
       const [ax, ay] = donde(p), x = px(ax), y = py(ay); if (!ver(x, y)) continue;
@@ -669,7 +718,7 @@
     const ia = elenco();
     if (ia.length && !(cfgIA && cfgIA.tipo && $('ajustesIA').hidden)) { $('estadoIA').textContent = 'Antes de empezar, probá la conexión con la IA. O elegí "Ninguno" para jugar sin IA.'; $('probarIA').focus(); return; }
     topeIA = +$('topeIA').value; tokens = fallas = 0; esperando = null; cartelIA('');
-    dentro.clear(); abiertas.clear(); epilogo = peli = foco = marcaMomento = corte = null; parada = -1; asedios.clear(); avisadas.clear(); destellos = []; soltarCamara(); $('tabEpilogo').hidden = true;
+    ondas = []; oidos = hordasVistas = 0; horda = null; dentro.clear(); abiertas.clear(); epilogo = peli = foco = marcaMomento = corte = null; parada = -1; asedios.clear(); avisadas.clear(); destellos = []; soltarCamara(); $('tabEpilogo').hidden = true;
     sim = new Historia(mapa, { ia, preguntas: ia.length ? topeIA : 0, semilla: +$('semilla').value || 1, poblacion: +$('pob').value, dias: +$('dias').value, presion: +$('presion').value });
     partida = { ...origen, op: sim.op }; history.replaceState(null, '', enlace());
     const con = sim.personas.filter(p => p.edad > 17), pick = (f, n) => con.filter(p => f(p) && !destacadas.includes(p)).slice(0, n).forEach(p => destacadas.push(p));
@@ -748,7 +797,7 @@
       const w = velocidad(ahora, dt), v = ahora < frenoHasta ? Math.min(velFreno, w) : w;
       deuda = Math.min(deuda + dt * v / 2, v * 0.1);
       const tope = performance.now() + 20;
-      while (deuda >= 1 && !sim.fin && performance.now() < tope) { sim.paso(); deuda--; if (sim.consultas.length) break; if (sim.ev.length > visto && novedades(ahora)) break; if (amanece(ahora)) break; }
+      while (deuda >= 1 && !sim.fin && performance.now() < tope) { sim.paso(); deuda--; if (sim.consultas.length) break; if (sim.ev.length > visto && novedades(ahora)) break; if (oir(ahora)) break; if (amanece(ahora)) break; }
     }
     vigilar(ahora); seguirEquipo(ahora); pasarPelicula(ahora);
     if (!$('momento').hidden && ahora > frenoHasta && corriendo && !alba) { $('momento').hidden = true; marcaMomento = null; if (previa && !siguiendo) { mover(previa); previa = null; } }

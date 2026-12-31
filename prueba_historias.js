@@ -35,6 +35,8 @@ function correr(semilla) {
     if (++n % 1800 === 0) revisar(s); assert(n < 1e6, 'no termina'); }
   if (s.fin.como !== 'nadie') { assert.strictEqual(albas.length, s.op.dias); assert(previo.ultimo && !previo.opciones.length); }
   if (v.EPILOGO) for (const a of albas) console.log(a.titulo, a.lineas.join(' '), a.opciones.map(o => o[2]).join(' / '));
+  assert.strictEqual(s.disparos.length, s.tiros || 0); assert(s.disparos.every(d => d.oyen >= 0 && Number.isFinite(d.x) && d.p));
+  assert.strictEqual(s.hordas.length, s.ev.filter(e => /^Una horda/.test(e.texto)).length);
   revisar(s);
   for (const e of s.ev) for (const c of e.causas) assert(c < e.id && s.ev[c], 'una causa debe ser anterior');
   return Object.assign(s, { ms: (Date.now() - t0) / n });

@@ -303,6 +303,7 @@
     /* ---------- creación ---------- */
     lugares() {
       const E = this.mapa.edificios, n = E.length, N = this.op.poblacion;
+      this.disparos = []; this.hordas = [];
       this.lug = {}; this.duenos = {}; this.puerta = new Float32Array(n).fill(1); this.ocup = Array.from({ length: n }, () => new Set());
       this.stock = Array.from({ length: n }, () => ({ comida: 0, balas: 0, armas: [], remedios: 0 }));
       this.porNodo = new Map();
@@ -564,7 +565,9 @@
       const n = this.uno(this.mapa.salidas.length ? this.mapa.salidas : [0]);
       const cuantos = h && d > 1.5 && this.rnd() < 0.14 ? 9 + this.ent(8) : 1 + this.ent(2);
       const destino = cuantos > 5 ? { x: 0, y: 0, hasta: this.t + 3 * H } : null;
-      for (let q = 0; q < cuantos; q++) this.nuevoZombi(n).ruido = destino;
+      const horda = destino && { t: this.t, n: cuantos, x: this.mapa.nx[n], y: this.mapa.ny[n], z: [] };
+      for (let q = 0; q < cuantos; q++) { const z = this.nuevoZombi(n); z.ruido = destino; if (horda) { z.horda = horda; horda.z.push(z); } }
+      if (horda) this.hordas.push(horda);
       if (cuantos > 5) this.hecho('mundo', [], `Una horda de ${cuantos} entra por el borde de la ciudad en plena noche`, { peso: 3 });
     }
     // Cuánto tiempo seguido sostuvo cada casa algún grupo. No usa el azar: no cambia la historia.
@@ -725,7 +728,13 @@
         if (p.largo && (m.nx[p.nb] - m.nx[p.na]) * (z.x - p.x) + (m.ny[p.nb] - m.ny[p.na]) * (z.y - p.y) > 0) this.girar(p);
       }
     }
-    estruendo(p, r) { this.tiros = (this.tiros || 0) + 1; this.tiroEn = p; for (const z of this.zafuera) if (!z.presa && dist(z, p) < r) z.ruido = { x: p.x, y: p.y, hasta: this.t + 400 }; }
+    estruendo(p, r) {
+      const d = { t: this.t, x: p.x, y: p.y, r, p, oyen: 0 }; this.disparos.push(d); // para mostrarlo: no cambia la historia
+      this.tiros = (this.tiros || 0) + 1; this.tiroEn = p;
+      for (const z of this.zafuera) if (!z.presa && dist(z, p) < r) { z.ruido = { x: p.x, y: p.y, hasta: this.t + 400 }; z.oyo = d; if (z.vivo && z.asedio < 0) d.oyen++; }
+    }
+    // El disparo que trajo a este zombi hasta la casa que golpea, si fue hace poco y cerca.
+    trajo(z) { const d = z.oyo, e = d && z.asedio >= 0 && this.mapa.edificios[z.asedio]; return e && d.t <= z.llego && z.llego - d.t < 900 && dist(e, d) < 80 ? d : null; }
 
     bajar(z, p) {
       z.vivo = false;
@@ -769,7 +778,7 @@
       this.avanzar(z, (z.ruido ? 1.2 : 0.55) * DT, n => {
         for (const b of this.porNodo.get(n) || []) {
           let o = 0; for (const q of this.ocup[b]) if (q.estado === 'sano') o++;
-          if (o && this.rnd() < 0.005 + Math.min(0.03, o * 0.003) + (z.ruido ? 0.015 : 0)) { z.asedio = b; return -1; }
+          if (o && this.rnd() < 0.005 + Math.min(0.03, o * 0.003) + (z.ruido ? 0.015 : 0)) { z.asedio = b; z.llego = this.t; return -1; }
         }
         if (sigue) return sigue(n);
         const g = m.ini[n + 1] - m.ini[n]; let w = m.hacia[m.ini[n] + this.ent(g)];
