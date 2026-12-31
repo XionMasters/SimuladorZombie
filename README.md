@@ -52,6 +52,7 @@ Para cerrarlo, cerrá la ventana del servidor. La primera vez que abrís un luga
 - **Velocidad:** en **Auto** pasa rápido lo tranquilo y va lento cuando quienes seguís corren peligro. Una partida de 5 días dura unos 10 minutos. También podés fijarla en ×60, ×600 o ×3000.
 - **Frenar en momentos importantes:** cuando pasa algo grave baja la velocidad, marca el lugar, nombra a la gente y recuerda qué arrastra. Después el mapa vuelve a donde estaba.
 - **Noche:** el barrio se oscurece y se ven las ventanas de las casas con gente. El segundo día se corta la luz y quedan velas.
+- **Casa abierta:** acercate a una casa, hacele doble clic o usá **Ver adentro** y se le va el techo. Se ve quién está, quién duerme, quién esconde una mordida, cuánta comida queda y, si golpean, quién sostiene la puerta. En los asedios y en los momentos de tus protagonistas la cámara entra sola. El lugar de cada persona y quién duerme son parte del dibujo; lo demás sale de la simulación.
 - **Amanecer:** cada día, a las 6, el mapa se aleja y cuenta las ventanas que siguen encendidas, cuánta gente cayó y quién busca a alguien que ya no va a volver. Pregunta cuántas quedarán mañana, sin puntaje. Si no tocás nada, sigue solo. Se apaga junto con **Frenar en momentos importantes**.
 - **Asedios:** el anillo alrededor de una casa muestra cuánto aguanta la puerta. Si adentro está alguien a quien seguís, la simulación frena.
 - **Película:** al terminar, toda la partida en 20 segundos vista desde arriba.
@@ -128,6 +129,7 @@ Es JavaScript sin bibliotecas y un servidor chico en Python. Las pruebas usan No
 - `app.js`, `index.html`, `estilo.css`: pantalla del modo multitud.
 - `servidor.py`: servidor local y copia de mapas.
 - `ia.py`: conexión con la IA y configuración. `ia.js`: lo que se le cuenta a la IA sobre cada personaje.
+- `casa.js`: la casa por dentro. `prueba_casa.js`: sus pruebas.
 - `elenco.js`: a quiénes seguir y cómo pasa la historia de una persona a otra. `prueba_elenco.js`: sus pruebas.
 - `prueba.js` y `prueba_historias.js`: pruebas de los dos motores (`node prueba_historias.js`). `prueba_ia.js`: personajes con una IA simulada, sin internet ni gasto.
 

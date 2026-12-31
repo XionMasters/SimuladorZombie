@@ -122,13 +122,61 @@
     g.restore();
   }
 
+  /* ---------- la casa abierta ---------- */
+  // Al acercarse, el techo se desvanece. "dentro" guarda dónde se dibuja cada quien; "abiertas", cuánto se abrió cada casa.
+  let dentro = new Map(), abiertas = new Map();
+  const donde = p => dentro.get(p) || (p.b >= 0 ? [p.x, p.y] : corrido(p));
+  const apertura = (b, k = vista.k) => k < 3 * dpr() ? 0 : Math.min(lim01((k / dpr() - 3) / 2), lim01((Casas.plano(mapa, b).lado * k / dpr() - 75) / 45));
+  const zoomCasa = b => { medidas(); return Math.min(40 * dpr(), Math.max(5.5 * dpr(), Math.min(lienzo.width, lienzo.height) * 0.5 / Casas.plano(mapa, b).lado)); };
+  function mirando(b) { const v = viaje ? viaje.a : vista, e = mapa.edificios[b]; return apertura(b, v.k) > 0.5 && Math.hypot(v.x - e.x, v.y - e.y) < Casas.plano(mapa, b).lado; }
+  function abrirCasa(b) { cerrarAlba(null, true); cortarPelicula(); soltarCamara(); siguiendo = false; const e = mapa.edificios[b]; mover({ x: e.x, y: e.y, k: zoomCasa(b) }); firma = ''; pintar(true); }
+  function botonCasa(b) { const ya = mirando(b); return el('button', { textContent: ya ? 'Volver al barrio' : 'Ver adentro', onclick: () => { if (!mirando(b)) return abrirCasa(b); soltarCamara(); siguiendo = false; mover(general()); firma = ''; pintar(true); } }); }
+  function dibujarAdentro(noche, velas, ahora, r, d) {
+    const antes = dentro, k = vista.k, ocupado = []; dentro = new Map();
+    const lugar = (o, x, y, puerta, estaba) => { // cada quien camina hasta su lugar; quien entra, desde la puerta
+      const v = antes.get(o) || (estaba ? [puerta.x, puerta.y] : [x, y]), u = calma.matches ? 1 : 0.12, n = [v[0] + (x - v[0]) * u, v[1] + (y - v[1]) * u]; dentro.set(o, n); return n;
+    };
+    for (const [b, q] of abiertas) {
+      const e = mapa.edificios[b], a = Casas.escena(sim, b), p = a.puerta, sombra = velas && noche > 0.5, CC = sombra ? NOCTURNO : COLOR, tinta = sombra ? '#fff1d6' : '#2a1f12', pared = sombra ? '#1d140b' : '#5d4934', alfa = q.alfa;
+      g.save(); g.globalAlpha = alfa; g.beginPath(); trazo(g, e.p, true); g.fillStyle = !sombra ? (noche > 0.5 ? '#e3c48c' : '#efe3cd') : '#5c4022'; g.fill();
+      g.save(); g.clip(); g.strokeStyle = sombra ? '#00000030' : '#7a5a3020'; g.lineWidth = d; g.beginPath(); const z = Casas.plano(mapa, b); for (let y = z.y0; y < z.y1; y += 0.9) { g.moveTo(px(z.x0), py(y)); g.lineTo(px(z.x1), py(y)); } g.stroke();
+      if (sombra) { brillo(g, LUZ.ventana, px(e.x), py(e.y), z.lado * 0.75 * k, alfa * (0.5 + (calma.matches ? 0 : 0.05 * Math.sin(ahora / 170 + b)))); g.globalAlpha = alfa; }
+      g.restore();
+      g.lineJoin = 'round'; g.strokeStyle = pared; g.lineWidth = Math.max(2 * d, 0.35 * k); g.beginPath(); trazo(g, e.p, true); g.stroke();
+      g.fillStyle = sombra ? '#a87a42' : '#b58a52'; g.strokeStyle = pared; g.lineWidth = d; for (const [x, y] of a.cajas) { const s = 0.55 * k; g.fillRect(px(x) - s / 2, py(y) - s / 2, s, s); g.strokeRect(px(x) - s / 2, py(y) - s / 2, s, s); }
+      // La puerta: una hoja clara en la pared, con tablas si la reforzaron.
+      const hoja = (s, m, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(px(p.x + p.tx * s - p.nx * m), py(p.y + p.ty * s - p.ny * m)); g.lineTo(px(p.x - p.tx * s - p.nx * m), py(p.y - p.ty * s - p.ny * m)); g.stroke(); };
+      g.lineCap = 'butt'; hoja(0.8, 0, Math.max(3 * d, 0.45 * k), '#d9a441'); if (a.traba) hoja(1.1, 0.4, Math.max(2 * d, 0.2 * k), '#8a5a2b');
+      a.golpean.forEach((o, i) => { const s = calma.matches || !corriendo ? 0 : Math.max(0, Math.sin(ahora / 130 + i * 2)) * 0.25; dentro.set(o.z, [o.x - p.nx * s, o.y - p.ny * s]); });
+      const nombrar = [];
+      for (const o of a.gente) {
+        const [mx, my] = lugar(o.p, o.x, o.y, p, q.estaba), x = px(mx), y = py(my), R1 = o.p.edad < 13 ? r * 0.75 : r;
+        if (o.pose === 'zombi') { const s = r * 1.4; g.fillStyle = CC.zombi; g.beginPath(); g.moveTo(x, y - s); g.lineTo(x + s, y); g.lineTo(x, y + s); g.lineTo(x - s, y); g.closePath(); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5 * d; g.stroke(); nombrar.push({ x, y: y + s, t: o.p.quien ? o.p.quien.nombre : '', nota: '', orden: 1 }); continue; }
+        if (o.pose === 'duerme') { g.fillStyle = sombra ? '#8b6b45' : '#fffaf0'; g.strokeStyle = pared; g.lineWidth = d; const c = o.x > e.x ? -1 : 1, cama = (a, w) => [c > 0 ? x + R1 * a : x - R1 * (a + w), y - R1 * 1.25, R1 * w, R1 * 2.5]; g.fillRect(...cama(-1.5, 5)); g.strokeRect(...cama(-1.5, 5)); // los pies, hacia el centro
+          g.fillStyle = o.p.mord ? CC.mord : CC.sano; g.globalAlpha = alfa * 0.45; g.fillRect(...cama(0.9, 2.6)); g.globalAlpha = alfa; }
+        g.fillStyle = o.p.mord ? CC.mord : CC.sano; g.beginPath(); g.arc(x, y, R1, 0, 7); g.fill(); g.strokeStyle = o.p.arma ? (sombra ? '#fff' : '#1a2531') : sombra ? '#1d140b' : '#fff'; g.lineWidth = (o.p.arma ? 2.5 : 1.5) * d; g.stroke();
+        const suyo = o.p === elegido || o.p.ia || (equipo && equipo.tiene(o.p));
+        nombrar.push({ x, y: y + R1 * (o.pose === 'duerme' ? 1.25 : 1), t: suyo && parada < 0 ? '' : o.p.nombre, nota: o.nota, orden: suyo ? 0 : o.nota ? 1 : 2 });
+        if (suyo && parada < 0) ocupado.push([x, y - r * 1.5 - 13 * d, (o.p.nombre.length * 8 + 26) * d, 20 * d]); // ahí va su rótulo
+      }
+      // Los nombres que no entran sin pisarse no se escriben.
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = tinta;
+      const cabe = (x, y, w, h) => { if (ocupado.some(c => Math.abs(c[0] - x) < (c[2] + w) / 2 && Math.abs(c[1] - y) < (c[3] + h) / 2)) return false; ocupado.push([x, y, w, h]); return true; };
+      for (const n of nombrar.sort((a, b) => a.orden - b.orden)) {
+        let y = n.y + 9 * d;
+        for (const [t, f] of [[n.t, 600], [n.nota, 400]]) { if (!t) continue; g.font = `${f} ${(f === 600 ? 12 : 11) * d}px Bahnschrift, "Segoe UI", sans-serif`; if (!cabe(n.x, y, g.measureText(t).width + 4 * d, 12 * d)) break; g.fillText(t, n.x, y); y += 13 * d; }
+      }
+      g.restore();
+    }
+  }
+
   /* ---------- asedios ---------- */
   // Casa atacada: cuánto le queda a la puerta desde que empezaron los golpes.
   const asedios = new Map(), avisadas = new Set();
   let destellos = [], foco = null, velFreno = 60, marcaMomento = null;
   const sanosEn = b => [...sim.ocup[b]].filter(q => q.estado === 'sano');
   function cartel(texto, abajo) { $('momento').replaceChildren(el('span', { textContent: texto }), ...(abajo ? [el('small', { textContent: abajo })] : [])); $('momento').hidden = false; }
-  function irA(x, y) { if (siguiendo || arr) return; if (!previa) previa = { ...(viaje ? viaje.a : vista) }; mover({ x, y, k: Math.max(vista.k, 1.7 * dpr()) }); }
+  function irA(x, y, b = -1) { if (siguiendo || arr) return; if (!previa) previa = { ...(viaje ? viaje.a : vista) }; mover({ x, y, k: b >= 0 ? zoomCasa(b) * 0.8 : Math.max(previa.k, 1.7 * dpr()) }); }
   function vigilar(ahora) {
     if (!sim || sim.fin) { asedios.clear(); foco = null; return; }
     const hoy = new Map(); for (const z of sim.zombis) if (z.vivo && z.b < 0 && z.asedio >= 0) hoy.set(z.asedio, (hoy.get(z.asedio) || 0) + 1);
@@ -156,19 +204,21 @@
       const orden = [...new Set([...conocidos, ...l])], e = mapa.edificios[b], mas = orden.length - 2;
       avisadas.add(clave); foco = { b }; evMomento = { quien: orden.map(p => p.id) }; marcaMomento = { x: e.x, y: e.y, nombres: orden.slice(0, 3).map(p => p.nombre), t0: ahora };
       cartel(`${a.n === 1 ? 'Un zombi golpea' : `${a.n} zombis golpean`} la puerta. Adentro ${l.length === 1 ? 'está' : 'están'} ${orden.length === 1 ? orden[0].nombre : orden.length === 2 ? `${orden[0].nombre} y ${orden[1].nombre}` : `${orden[0].nombre}, ${orden[1].nombre} y ${mas === 1 ? 'otra persona' : `otras ${mas} personas`}`}.`.replace(/ y (?=H?[IÍií])/g, ' e '), '¿Aguanta?');
-      velFreno = 120; frenoHasta = ahora + 14000; frenoLibre = ahora + 20000; deuda = 0; irA(e.x, e.y); break;
+      velFreno = 120; frenoHasta = ahora + 14000; frenoLibre = ahora + 20000; deuda = 0; irA(e.x, e.y, b); break;
     }
   }
+  // El aro de la puerta: alrededor de la casa cerrada, o de la puerta misma si está abierta.
+  function aro(b, d) { const e = mapa.edificios[b]; if (!abiertas.has(b)) return [px(e.x), py(e.y), Math.max(9 * d, 11 * vista.k)]; const p = Casas.plano(mapa, b).puerta; return [px(p.x), py(p.y), Math.max(16 * d, 1.9 * vista.k)]; }
   function dibujarAsedios(ahora, noche, d) {
     for (const [b, a] of asedios) {
-      const e = mapa.edificios[b], x = px(e.x), y = py(e.y), r = Math.max(9 * d, 11 * vista.k), grave = a.queda < 0.4;
+      const [x, y, r] = aro(b, d), grave = a.queda < 0.4;
       g.lineWidth = 3 * d; g.strokeStyle = noche > 0.5 ? '#ffffff30' : '#1a253130'; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
       g.strokeStyle = grave ? (noche > 0.5 ? NOCTURNO.zombi : COLOR.zombi) : noche > 0.5 ? '#ffffff' : '#1a2531'; g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * a.queda); g.stroke();
     }
     destellos = destellos.filter(q => ahora - q.t0 < 700);
     if (!calma.matches) for (const q of destellos) {
-      const e = mapa.edificios[q.b], u = (ahora - q.t0) / 700; g.globalAlpha = (1 - u) * 0.8; g.lineWidth = 3 * d; g.strokeStyle = q.cayo ? NOCTURNO.zombi : noche > 0.5 ? '#ffffff' : '#14386b';
-      g.beginPath(); g.arc(px(e.x), py(e.y), Math.max(9 * d, 11 * vista.k) * (1 + u * (q.cayo ? 1.6 : 0.5)), 0, 7); g.stroke(); g.globalAlpha = 1;
+      const [x, y, r] = aro(q.b, d), u = (ahora - q.t0) / 700; g.globalAlpha = (1 - u) * 0.8; g.lineWidth = 3 * d; g.strokeStyle = q.cayo ? NOCTURNO.zombi : noche > 0.5 ? '#ffffff' : '#14386b';
+      g.beginPath(); g.arc(x, y, r * (1 + u * (q.cayo ? 1.6 : 0.5)), 0, 7); g.stroke(); g.globalAlpha = 1;
     }
   }
 
@@ -224,20 +274,22 @@
     }
     if (!sim) return;
     if (peli) return dibujarPelicula(ahora, noche, velas, d);
-    const base = new Map();
-    for (const gr of sim.grupos) if (gr.base >= 0 && gr.m.length) base.set(gr.base, gr);
-    const r = Math.max(2.4 * d, Math.min(6 * d, 2 * vista.k)), ver = (x, y) => x > -20 && y > -20 && x < lienzo.width + 20 && y < lienzo.height + 20;
+    const r = Math.max(2.4 * d, Math.min(6 * d, 2 * vista.k), Math.min(12 * d, 0.42 * vista.k)), ver = (x, y) => x > -20 && y > -20 && x < lienzo.width + 20 && y < lienzo.height + 20;
+    const yaAbiertas = abiertas; abiertas = new Map();
     sim.ocup.forEach((o, b) => {
+      const e = mapa.edificios[b], abre = o.size || b === casa ? apertura(b) : 0;
+      if (abre > 0) { const m = Casas.plano(mapa, b).lado * vista.k, x = px(e.x), y = py(e.y); if (x > -m && y > -m && x < lienzo.width + m && y < lienzo.height + m) abiertas.set(b, { alfa: abre, estaba: yaAbiertas.has(b) }); }
       if (!o.size) return;
       let n = 0, z = 0; for (const q of o) if (q.estado === 'sano') n++; else z++;
       pintarCasa(b, n, z, noche, velas, ahora);
-      if (vista.k > 1.3 * d) { const e = mapa.edificios[b], x = px(e.x), y = py(e.y); if (ver(x, y) && n) { g.fillStyle = N ? (z ? '#ffffff' : '#3a2200') : '#14386b'; g.font = `600 ${11 * d}px Bahnschrift, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, x, y); } }
+      if (vista.k > 1.3 * d && abre < 0.5) { const x = px(e.x), y = py(e.y); if (ver(x, y) && n) { g.fillStyle = N ? (z ? '#ffffff' : '#3a2200') : '#14386b'; g.font = `600 ${11 * d}px Bahnschrift, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, x, y); } }
     });
+    dibujarAdentro(noche, velas, ahora, r, d);
     dibujarAsedios(ahora, noche, d);
-    if (casa >= 0) { g.strokeStyle = tinta; g.lineWidth = 3 * d; g.beginPath(); trazo(g, mapa.edificios[casa].p, true); g.stroke(); }
+    if (casa >= 0 && !abiertas.has(casa)) { g.strokeStyle = tinta; g.lineWidth = 3 * d; g.beginPath(); trazo(g, mapa.edificios[casa].p, true); g.stroke(); }
     const puestos = [];
     for (const u in sim.lug) for (const b of sim.lug[u]) {
-      const e = mapa.edificios[b], x = px(e.x), y = py(e.y) - 15 * d;
+      const e = mapa.edificios[b], x = px(e.x), y = py(abiertas.has(b) ? Casas.plano(mapa, b).y0 : e.y) - 15 * d;
       if (!ver(x, y) || (vista.k < 0.75 * d && puestos.some(q => Math.abs(q[0] - x) < 74 * d && Math.abs(q[1] - y) < 20 * d))) continue;
       puestos.push([x, y]); rotulo(vista.k > 1.6 * d && e.nombre ? e.nombre : SITIO[u], x, y, N ? '#3b4c68' : '#5a6c80', 11);
     }
@@ -248,22 +300,23 @@
       if (p.arma) { g.strokeStyle = oscuro; g.lineWidth = 1.5 * d; g.stroke(); }
       if (vista.k > 2.2 * d) { g.fillStyle = oscuro; g.font = `${11 * d}px Bahnschrift, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(p.nombre, x + r + 3 * d, y); }
     }
-    if (noche > 0) { for (const z of sim.zombis) if (z.vivo && z.b < 0) { const [ax, ay] = corrido(z), x = px(ax), y = py(ay); if (ver(x, y)) brillo(g, LUZ.roja, x, y, r * 4.5, noche * 0.75); } g.globalAlpha = 1; }
+    if (noche > 0) { for (const z of sim.zombis) if (z.vivo && z.b < 0) { const [ax, ay] = donde(z), x = px(ax), y = py(ay); if (ver(x, y)) brillo(g, LUZ.roja, x, y, r * 4.5, noche * 0.75); } g.globalAlpha = 1; }
     g.fillStyle = C.zombi; g.beginPath();
-    for (const z of sim.zombis) if (z.vivo && z.b < 0) { const [ax, ay] = corrido(z), x = px(ax), y = py(ay), q = r * 1.4; g.moveTo(x, y - q); g.lineTo(x + q, y); g.lineTo(x, y + q); g.lineTo(x - q, y); g.closePath(); }
+    for (const z of sim.zombis) if (z.vivo && z.b < 0) { const [ax, ay] = donde(z), x = px(ax), y = py(ay), q = r * 1.4; g.moveTo(x, y - q); g.lineTo(x + q, y); g.lineTo(x, y + q); g.lineTo(x - q, y); g.closePath(); }
     g.fill();
     for (const p of sim.personas) if (p.ia && p.estado === 'sano' && p !== elegido) {
-      const [ax, ay] = p.b >= 0 ? [p.x, p.y] : corrido(p), x = px(ax), y = py(ay); if (!ver(x, y)) continue;
-      g.strokeStyle = C.ia; g.lineWidth = 2.5 * d; g.beginPath(); g.arc(x, y, 9 * d, 0, 7); g.stroke(); rotulo(p.nombre, x, y - 20 * d, COLOR.ia, 11);
+      const [ax, ay] = donde(p), x = px(ax), y = py(ay); if (!ver(x, y)) continue;
+      g.strokeStyle = C.ia; g.lineWidth = 2.5 * d; g.beginPath(); g.arc(x, y, Math.max(9 * d, r * 1.4), 0, 7); g.stroke(); rotulo(p.nombre, x, y - 20 * d, COLOR.ia, 11);
     }
     if (equipo && parada < 0) for (const q of equipo.puestos) {
-      const p = q.p; if (!p || p.ia || p.estado !== 'sano' || p === elegido || (marcaMomento && !$('momento').hidden && marcaMomento.nombres.includes(p.nombre))) continue;
-      const [ax, ay] = p.b >= 0 ? [p.x, p.y] : corrido(p), x = px(ax), y = py(ay); if (!ver(x, y)) continue;
-      g.strokeStyle = q.mia ? C.mia : C.prota; g.lineWidth = 2.5 * d; g.beginPath(); g.arc(x, y, Math.max(9 * d, 9 * vista.k), 0, 7); g.stroke();
-      rotulo((q.mia ? '★ ' : '') + p.nombre, x, y - Math.max(9 * d, 9 * vista.k) - 12 * d, q.mia ? COLOR.mia : COLOR.prota, 12);
+      const p = q.p; if (!p || p.ia || p.estado !== 'sano' || p === elegido || (marcaMomento && !dentro.has(p) && !$('momento').hidden && marcaMomento.nombres.includes(p.nombre))) continue;
+      const [ax, ay] = donde(p), x = px(ax), y = py(ay), h = dentro.has(p) ? r * 1.4 : Math.max(9 * d, Math.min(9 * vista.k, 60 * d)); if (!ver(x, y)) continue;
+      g.strokeStyle = q.mia ? C.mia : C.prota; g.lineWidth = 2.5 * d; g.beginPath(); g.arc(x, y, h, 0, 7); g.stroke();
+      rotulo((q.mia ? '★ ' : '') + p.nombre, x, y - h - 12 * d, q.mia ? COLOR.mia : COLOR.prota, 12);
     }
-    if (marcaMomento && !$('momento').hidden && parada < 0) {
-      const m = marcaMomento, x = px(m.x), y = py(m.y), u = calma.matches ? 1 : ((ahora - m.t0) % 1500) / 1500, r = Math.max(17 * d, 15 * vista.k);
+    // Con la casa abierta los nombres ya están sobre cada persona.
+    if (marcaMomento && !$('momento').hidden && parada < 0 && ![...abiertas].some(([b, q]) => q.alfa > 0.5 && mapa.edificios[b].x === marcaMomento.x && mapa.edificios[b].y === marcaMomento.y)) {
+      const m = marcaMomento, x = px(m.x), y = py(m.y), u = calma.matches ? 1 : ((ahora - m.t0) % 1500) / 1500, r = Math.max(17 * d, Math.min(15 * vista.k, 90 * d));
       if (!foco) { // en un asedio, el anillo es el de la puerta
         g.strokeStyle = tinta; g.lineWidth = 3 * d; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
         g.globalAlpha = 1 - u; g.lineWidth = 2 * d; g.beginPath(); g.arc(x, y, r * (1 + u * 0.7), 0, 7); g.stroke(); g.globalAlpha = 1;
@@ -275,8 +328,8 @@
       g.strokeStyle = tinta; g.lineWidth = 3 * d; g.beginPath(); g.arc(x, y, 14 * d, 0, 7); g.stroke(); rotulo(sim.reloj(e.t), x, y - 28 * d, '#14386b', 13);
     }
     if (elegido && elegido.estado === 'sano') {
-      const [ax, ay] = elegido.b >= 0 ? [elegido.x, elegido.y] : corrido(elegido), x = px(ax), y = py(ay);
-      g.strokeStyle = tinta; g.lineWidth = 3 * d; g.beginPath(); g.arc(x, y, 12 * d, 0, 7); g.stroke(); rotulo(elegido.nombre, x, y - 26 * d, '#14386b', 13);
+      const [ax, ay] = donde(elegido), x = px(ax), y = py(ay);
+      g.strokeStyle = tinta; g.lineWidth = 3 * d; g.beginPath(); g.arc(x, y, Math.max(12 * d, r * 1.5), 0, 7); g.stroke(); rotulo(elegido.nombre, x, y - Math.max(12 * d, r * 1.5) - 14 * d, '#14386b', 13);
     }
   }
   const punto = ev => { const r = lienzo.getBoundingClientRect(), d = dpr(); return { x: ((ev.clientX - r.left) * d - lienzo.width / 2) / vista.k + vista.x, y: ((ev.clientY - r.top) * d - lienzo.height / 2) / vista.k + vista.y }; };
@@ -285,13 +338,14 @@
   lienzo.addEventListener('pointermove', ev => { if (!arr) return; const dx = ev.clientX - arr.cx, dy = ev.clientY - arr.cy; if (Math.hypot(dx, dy) > 4) arr.m = true; if (arr.m) { soltarCamara(); siguiendo = false; vista.x = arr.x - dx * dpr() / vista.k; vista.y = arr.y - dy * dpr() / vista.k; sucio = true; } });
   lienzo.addEventListener('pointercancel', () => { arr = null; });
   lienzo.addEventListener('pointerup', ev => { const a = arr; arr = null; if (a && !a.m && sim) tocar(punto(ev)); });
-  function acercar(f, p) { soltarCamara(); const k = Math.min(30, Math.max(0.1, vista.k * f)); if (p && !siguiendo) { vista.x = p.x - (p.x - vista.x) * vista.k / k; vista.y = p.y - (p.y - vista.y) * vista.k / k; } vista.k = k; sucio = true; }
+  function acercar(f, p) { soltarCamara(); const k = Math.min(40 * dpr(), Math.max(0.1, vista.k * f)); if (p && !siguiendo) { vista.x = p.x - (p.x - vista.x) * vista.k / k; vista.y = p.y - (p.y - vista.y) * vista.k / k; } vista.k = k; sucio = true; }
   lienzo.addEventListener('wheel', ev => { ev.preventDefault(); acercar(Math.exp(-ev.deltaY * 0.0015), punto(ev)); }, { passive: false });
+  lienzo.addEventListener('dblclick', ev => { if (!sim) return; const p = punto(ev), b = mapa.edificios.findIndex(e => Mapa.adentro(e.p, p.x, p.y)); if (b >= 0 && !mirando(b)) abrirCasa(b); });
   lienzo.addEventListener('keydown', ev => { const p = 60 / vista.k, m = { ArrowLeft: [-p, 0], ArrowRight: [p, 0], ArrowUp: [0, -p], ArrowDown: [0, p] }[ev.key]; if (m) { soltarCamara(); siguiendo = false; vista.x += m[0]; vista.y += m[1]; sucio = true; ev.preventDefault(); } else if (ev.key === '+') acercar(1.3); else if (ev.key === '-') acercar(1 / 1.3); });
   $('mas').onclick = () => acercar(1.4); $('menos').onclick = () => acercar(1 / 1.4);
   function tocar(p) {
     let m = null, dm = 14 * dpr() / vista.k;
-    for (const q of [...sim.personas.filter(x => x.estado === 'sano' && x.b < 0), ...sim.zombis.filter(z => z.vivo && z.b < 0 && z.quien)]) { const [x, y] = corrido(q), d = Math.hypot(x - p.x, y - p.y); if (d < dm) { dm = d; m = q.quien || q; } }
+    for (const q of [...sim.personas.filter(x => x.estado === 'sano' && x.b < 0), ...sim.zombis.filter(z => z.vivo && z.b < 0 && z.quien), ...[...dentro.keys()].filter(x => x.b >= 0 && (x.nombre || x.quien))]) { const [x, y] = donde(q), d = Math.hypot(x - p.x, y - p.y); if (d < dm) { dm = d; m = q.quien || q; } }
     if (m) return elegir(m);
     casa = mapa.edificios.findIndex(e => Mapa.adentro(e.p, p.x, p.y)); elegido = null; siguiendo = false;
     if (casa >= 0) mostrar('personas');
@@ -409,14 +463,14 @@
   function pintarPersonas() {
     const caja = $('personas');
     if (!elegido) {
-      const l = casa >= 0 ? [...sim.ocup[casa]].map(q => q.quien || q).filter(q => q.nombre) : destacadas.filter(p => !equipo.tiene(p)), f = casa + '|' + l.map(p => p.id + haciendo(p)).join() + (casa >= 0 ? '' : equipo.puestos.map(q => q.p ? q.p.id + haciendo(q.p) + q.p.evs.length + q.mia + (q.opciones || []).map(p => p.id + p.estado) : '-').join());
+      const l = casa >= 0 ? [...sim.ocup[casa]].map(q => q.quien || q).filter(q => q.nombre) : destacadas.filter(p => !equipo.tiene(p)), f = casa + '|' + (casa >= 0 && mirando(casa)) + l.map(p => p.id + haciendo(p)).join() + (casa >= 0 ? '' : equipo.puestos.map(q => q.p ? q.p.id + haciendo(q.p) + q.p.evs.length + q.mia + (q.opciones || []).map(p => p.id + p.estado) : '-').join());
       if (f === firma) return; firma = f;
       const e = casa >= 0 ? mapa.edificios[casa] : null, st = casa >= 0 ? sim.stock[casa] : null;
       caja.replaceChildren(...(e ? [] : [el('h2', { textContent: 'A quiénes seguir' }), ...equipo.puestos.map(tarjetaProta), el('p', { className: 'nota', textContent: 'Si cae alguien, la historia pasa a quien tenía más cerca. Para elegir vos a quién seguir, tocá a cualquiera y usá “Quedarme con…”.' })]), el('h2', { textContent: e ? e.nombre || SITIO[e.uso] || (sim.duenos[casa] ? `Casa de los ${sim.duenos[casa]}` : 'Una casa') : 'Otra gente con algo que esconder' }),
-        el('p', { className: 'nota', textContent: e ? `${l.length ? `${l.length} adentro.` : 'No hay nadie.'} Quedan ${Math.round(st.comida)} raciones${st.armas.length ? `, ${st.armas.length} armas` : ''}${st.remedios ? ` y ${st.remedios} dosis de remedios` : ''}.` : 'También podés hacer clic en cualquier persona o casa del mapa.' }), ...l.map(fila));
+        el('p', { className: 'nota', textContent: e ? `${l.length ? `${l.length} adentro.` : 'No hay nadie.'} Quedan ${Math.round(st.comida)} raciones${st.armas.length ? `, ${st.armas.length} armas` : ''}${st.remedios ? ` y ${st.remedios} dosis de remedios` : ''}.` : 'También podés hacer clic en cualquier persona o casa del mapa. Con doble clic, ves la casa por dentro.' }), e ? el('div', { className: 'botones' }, botonCasa(casa)) : '', ...l.map(fila));
       return;
     }
-    const p = elegido, f = p.id + haciendo(p) + p.evs.length + estado(p) + Math.round(p.miedo * 10) + Math.round(p.duelo * 10) + Math.round(p.culpa * 10) + Math.round(p.hambre * 10) + siguiendo + (p.ia ? p.ia.log.length : '') + equipo.puestos.some(q => q.p === p && q.mia);
+    const p = elegido, f = p.id + haciendo(p) + p.evs.length + estado(p) + Math.round(p.miedo * 10) + Math.round(p.duelo * 10) + Math.round(p.culpa * 10) + Math.round(p.hambre * 10) + siguiendo + (p.ia ? p.ia.log.length : '') + equipo.puestos.some(q => q.p === p && q.mia) + (p.b >= 0 && mirando(p.b)) + p.b;
     if (f === firma) return; firma = f;
     const vive = p.estado === 'sano', bio = R.biografia(sim, p), c = el('button', { textContent: 'Copiar su historia', onclick: () => copiar(bio, c) });
     const quiere = p.metas.map(m => m.tipo === 'encontrar' ? `Encontrar a ${sim.parentesco(p, m.a) || ''} ${m.a.nombre}`.replace('  ', ' ') : `Vengarse de ${m.a.nombre}`);
@@ -426,7 +480,7 @@
     const s = p.secreto, sec = s ? (s.tipo === 'amante' ? `Se ve a escondidas con ${s.con.nombre} ${s.con.apellido}.` : `Manejaba el auto que mató al hermano de ${s.de.nombre} ${s.de.apellido}.`) : p.mord && p.mord.oculta ? 'Tiene una mordida y no lo dijo.' : p.escondida ? 'Esconde comida.' : null;
     const foco = caja.contains(document.activeElement) ? [...caja.querySelectorAll('button')].indexOf(document.activeElement) : -1;
     caja.replaceChildren(
-      el('div', { className: 'botones' }, el('button', { textContent: 'Volver', onclick: () => { elegido = null; siguiendo = false; mostrar('personas'); } }), vive ? el('button', { textContent: siguiendo ? 'Dejar de seguir' : 'Seguir en el mapa', onclick: () => { siguiendo = !siguiendo; if (siguiendo) { vista.k = Math.max(vista.k, 1.7 * dpr()); sucio = true; } firma = ''; pintar(true); } }) : null,
+      el('div', { className: 'botones' }, el('button', { textContent: 'Volver', onclick: () => { elegido = null; siguiendo = false; mostrar('personas'); } }), vive ? el('button', { textContent: siguiendo ? 'Dejar de seguir' : 'Seguir en el mapa', onclick: () => { siguiendo = !siguiendo; if (siguiendo) { vista.k = Math.max(vista.k, 1.7 * dpr()); sucio = true; } firma = ''; pintar(true); } }) : null, vive && p.b >= 0 ? botonCasa(p.b) : null,
         vive && !sim.fin && !equipo.puestos.some(q => q.p === p && q.mia) ? el('button', { textContent: `Quedarme con ${p.nombre}`, onclick: () => { if (equipo.adoptar(p)) { aviso(`Ahora seguís a ${p.nombre}. Lleva una estrella en el mapa.`); firma = ''; pintar(true); } } }) : null, c),
       cuerpoRelato(bio),
       ...(p.ia ? [el('h2', { textContent: 'Lo que decidió con IA' }), ...(p.ia.log.length ? p.ia.log.map(q => el('div', { className: 'decision' }, el('time', { textContent: sim.reloj(q.t) }), el('p', { textContent: q.texto }), el('p', {}, el('strong', { textContent: q.eligio ? q.eligio + '.' : 'La IA no respondió: decidieron las reglas.' })), q.pienso ? el('p', { textContent: `Pensó: ${q.pienso}` }) : null, q.digo ? el('p', { textContent: `Dijo: “${q.digo}”` }) : null)) : [el('p', { className: 'nota', textContent: 'Todavía no le tocó ninguna decisión difícil.' })])] : []),
@@ -615,7 +669,7 @@
     const ia = elenco();
     if (ia.length && !(cfgIA && cfgIA.tipo && $('ajustesIA').hidden)) { $('estadoIA').textContent = 'Antes de empezar, probá la conexión con la IA. O elegí "Ninguno" para jugar sin IA.'; $('probarIA').focus(); return; }
     topeIA = +$('topeIA').value; tokens = fallas = 0; esperando = null; cartelIA('');
-    epilogo = peli = foco = marcaMomento = corte = null; parada = -1; asedios.clear(); avisadas.clear(); destellos = []; soltarCamara(); $('tabEpilogo').hidden = true;
+    dentro.clear(); abiertas.clear(); epilogo = peli = foco = marcaMomento = corte = null; parada = -1; asedios.clear(); avisadas.clear(); destellos = []; soltarCamara(); $('tabEpilogo').hidden = true;
     sim = new Historia(mapa, { ia, preguntas: ia.length ? topeIA : 0, semilla: +$('semilla').value || 1, poblacion: +$('pob').value, dias: +$('dias').value, presion: +$('presion').value });
     partida = { ...origen, op: sim.op }; history.replaceState(null, '', enlace());
     const con = sim.personas.filter(p => p.edad > 17), pick = (f, n) => con.filter(p => f(p) && !destacadas.includes(p)).slice(0, n).forEach(p => destacadas.push(p));
@@ -644,7 +698,9 @@
     evMomento = mejor; cartel(R.frase(sim, mejor) + '.', R.memoria(sim, mejor)); velFreno = 60;
     marcaMomento = { x: mejor.x, y: mejor.y, nombres: [...new Set(mejor.quien.filter((_, k) => mejor.texto.includes(`{${k}}`)))].slice(0, 3).map(i => sim.personas[i].nombre), t0: ahora };
     frenoHasta = ahora + 6000; frenoLibre = ahora + 15000; deuda = 0;
-    irA(mejor.x, mejor.y);
+    // Si le pasó a un protagonista puertas adentro, la cámara entra a la casa.
+    const b = mejor === suyo ? mejor.quien.map(i => sim.personas[i].b).find(b => b >= 0 && mapa.edificios[b].x === mejor.x && mapa.edificios[b].y === mejor.y) : undefined;
+    irA(mejor.x, mejor.y, b);
     return true;
   }
   // Velocidad automática (vel = 0): frena de golpe y acelera de a poco.
