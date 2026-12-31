@@ -1120,7 +1120,11 @@
           const fuerte = this.fuerza([p]) >= this.fuerza([rival]) ? p : rival, debil = fuerte === p ? rival : p;
           const e = this.hecho('disputa', [fuerte, debil], `Queda poco en ${this.nombreLugar(p.b)}. {0} se lo queda todo y a {1} ${this.o(debil, 'la', 'lo')} echa`, { sub: '{0} se había quedado con lo último y había echado a {1}', peso: 3, causas: [pl.ev, this.motivo(fuerte, debil)], nexo: 'origen' });
           this.siente(debil, fuerte, -0.6, e);
-          if (debil === p) { this.volver(p); return; }
+          if (debil === p) { // quien gana se lo lleva de verdad: si no, la misma disputa se repite con cada persona que llega
+            if (clave === 'armas') { const m = st.armas.sort((a, b) => ARMAS[b].p - ARMAS[a].p); if (!rival.arma) rival.arma = m.shift(); if (rival.grupo.base >= 0) this.stock[rival.grupo.base].armas.push(...m); st.armas = []; }
+            else { rival[clave] = (rival[clave] || 0) + st[clave]; st[clave] = 0; if (clave === 'comida') g.vacios.add(p.b); }
+            this.volver(p); return;
+          }
         }
       }
       if (pl.tipo === 'comida') {

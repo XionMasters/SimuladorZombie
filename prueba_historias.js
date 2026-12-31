@@ -42,6 +42,9 @@ for (const semilla of (v.SEMILLAS || '1').split(',').map(Number)) {
     assert(a.protas.length, 'relato sin protagonistas');
     for (const i of a.protas) assert(a.evs.some(e => e.quien.some((q, k) => q === i && e.texto.includes(`{${k}}`))), 'protagonista que el relato no nombra');
   }
+  for (const e of s.ev) if (e.t >= 0 && e.quien.length) { const m = R.memoria(s, e); assert(m && !/undefined|NaN|null|\{/.test(m), 'memoria rota: ' + m); }
+  const dis = {}; for (const e of s.ev) if (e.tipo === 'disputa') dis[e.quien[0]] = (dis[e.quien[0]] || 0) + 1;
+  assert(Math.max(0, ...Object.values(dis)) < 6, 'la misma persona se queda con todo una y otra vez');
   const ep = R.epilogo(s), te = R.epilogoTexto(s, ep);
   assert(!/undefined|NaN|null|\{/.test(te), 'epílogo roto: ' + te);
   assert.strictEqual(ep.vivos.length, s.vivos().length); assert(ep.momentos.length && ep.partes.length);

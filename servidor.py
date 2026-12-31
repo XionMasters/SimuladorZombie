@@ -172,9 +172,14 @@ class Manejador(SimpleHTTPRequestHandler):
             self.responder(502, json.dumps({"error": str(e)}).encode())
 
 
+class Servidor(ThreadingHTTPServer):
+    # De fábrica admite 5 conexiones en espera: el navegador pide más archivos juntos y Windows rechaza el resto.
+    request_queue_size = 128
+
+
 if __name__ == "__main__":
     puerto = int(next((a for a in sys.argv[1:] if a.isdigit()), 8130))
-    servidor = ThreadingHTTPServer(("127.0.0.1", puerto), Manejador)
+    servidor = Servidor(("127.0.0.1", puerto), Manejador)
     url = f"http://localhost:{puerto}/historias.html"
     print(f"Simulador en {url}  (Ctrl+C para cerrar)", flush=True)
     if "--sin-navegador" not in sys.argv:

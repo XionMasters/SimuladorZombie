@@ -159,6 +159,18 @@
     if (v.length > 26) { const c = v.map(e => e.peso).sort((a, b) => b - a)[25]; v = v.filter(e => e.peso >= Math.max(2, c)); }
     return { titulo: `${p.nombre} ${p.apellido}`, intro, dias: contar(sim, v, nom), cierre: destino(sim, p, nom) };
   }
+  // Una línea para el cartel: qué arrastra la persona o, si no hay nada, quién es.
+  function memoria(sim, e) {
+    const nombrados = e.quien.filter((_, k) => k < 2 && e.texto.includes(`{${k}}`)), entero = i => `${sim.personas[i].nombre} ${sim.personas[i].apellido}`;
+    for (const i of nombrados) {
+      const c = sim.personas[i].evs.map(k => sim.ev[k]).filter(c => c.id < e.id && c.sub && c.peso >= 3 && !OBVIAS.has(c.tipo) && (c.t < 0 || e.t - c.t > 3 * 3600) && c.quien.some((q, k) => q === i && c.sub.includes(`{${k}}`)))
+        .sort((a, b) => e.causas.includes(b.id) - e.causas.includes(a.id) || b.peso - a.peso || b.id - a.id)[0];
+      if (c) return `Antes: ${poner(c.sub, c.quien, entero)}.`;
+    }
+    const p = sim.personas[nombrados.length ? nombrados[0] : e.quien[0]];
+    return p ? `${p.nombre}: ${sim.oficio(p)}, ${p.edad} años.` : '';
+  }
+
   /* ---------- epílogo: qué dejó la partida ---------- */
   // Quién le falla a quién en cada hecho: [quien falla, víctima].
   const TRAICION = { abandona: [0, 1], rechaza: [0, 1], roba: [0, 1], asalta: [0, 1], expulsa: [0, 1], mata: [0, 1], engano: [1, 0] };
@@ -215,6 +227,6 @@
 
   const aTexto = r => [r.titulo.toUpperCase(), ...r.intro, ...r.dias.map(d => `${d.titulo}\n${d.frases.join(' ')}`), r.cierre].join('\n\n');
 
-  const api = { arcos, relato, biografia, epilogo, epilogoTexto, frase, destino, aTexto, rasgo };
+  const api = { arcos, relato, biografia, epilogo, epilogoTexto, memoria, frase, destino, aTexto, rasgo };
   if (typeof module !== 'undefined') module.exports = api; else raiz.Relatos = api;
 })(typeof self !== 'undefined' ? self : this);

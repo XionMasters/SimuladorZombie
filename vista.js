@@ -2,8 +2,11 @@
 (() => {
   const { Historia, ARMAS } = Historias, R = Relatos, $ = id => document.getElementById(id);
   const COLOR = { sano: '#2563b8', mord: '#d98a00', zombi: '#c22455', muerto: '#7d8894', ia: '#6b3fa0' };
+  const NOCTURNO = { ...COLOR, sano: '#8fc1ff', mord: '#ffb648', zombi: '#ff4d7d', ia: '#b48cf0' };
+  const DIA = { suelo: '#e6eaee', verde: '#cfe0cb', agua: '#aecbe2', borde: '#c4ccd4', calle: '#ffffff', casa: '#d3dae1', uso: '#93a5ba', letra: '#536170' };
+  const NOCHE = { suelo: '#0d1625', verde: '#11242a', agua: '#0a2340', borde: '#0a101b', calle: '#27364e', casa: '#19263b', uso: '#2e4060', letra: '#93a8c4' };
   const SITIO = { comisaria: 'Comisaría', salud: 'Hospital', farmacia: 'Farmacia', escuela: 'Escuela', iglesia: 'Iglesia', comida: 'Almacén', ferreteria: 'Ferretería', armeria: 'Armería' };
-  const lienzo = $('mapa'), g = lienzo.getContext('2d'), fondo = document.createElement('canvas');
+  const lienzo = $('mapa'), g = lienzo.getContext('2d'), [fondo, fondoNoche, fondoLuces] = [0, 0, 0].map(() => document.createElement('canvas'));
   let mapa = null, sim = null, centro = null, origen = null, partida = null, epilogo = null, parada = -1, vista = { x: 0, y: 0, k: 1 }, sucio = true, corriendo = false, vel = 600, deuda = 0;
   let elegido = null, casa = -1, siguiendo = false, pestana = 'historias', leyendo = null, visto = 0, frenoHasta = 0, frenoLibre = 0, firma = '', apretado = false, iba = false;
 
@@ -15,23 +18,37 @@
   /* ---------- mapa ---------- */
   function medidas() {
     const r = lienzo.getBoundingClientRect(), d = dpr(), w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
-    if (lienzo.width !== w || lienzo.height !== h) { lienzo.width = fondo.width = w; lienzo.height = fondo.height = h; sucio = true; }
+    if (lienzo.width !== w || lienzo.height !== h) { for (const c of [lienzo, fondo, fondoNoche, fondoLuces]) { c.width = w; c.height = h; } sucio = true; }
     return d;
   }
-  const encuadrar = () => { medidas(); vista = { x: 0, y: 0, k: Math.min(lienzo.width, lienzo.height) / (mapa.radio * 2.15) }; sucio = true; };
+  const general = () => { medidas(); return { x: 0, y: 0, k: Math.min(lienzo.width, lienzo.height) / (mapa.radio * 2.15) }; };
+  const encuadrar = () => { soltarCamara(); vista = general(); sucio = true; };
+  // La cámara va sola a los momentos importantes y después vuelve a donde estaba.
+  const calma = matchMedia('(prefers-reduced-motion: reduce)');
+  let viaje = null, previa = null, costoFondo = 0;
+  const soltarCamara = () => { viaje = previa = null; };
+  function mover(a) {
+    if (calma.matches || costoFondo > 14) { viaje = null; vista = { ...a }; sucio = true; } else viaje = { de: { ...vista }, a: { ...a }, t0: performance.now() };
+  }
+  function viajar(ahora) {
+    if (!viaje) return;
+    const u = Math.min(1, (ahora - viaje.t0) / 650), s = u * u * (3 - 2 * u), { de, a } = viaje;
+    vista = { x: de.x + (a.x - de.x) * s, y: de.y + (a.y - de.y) * s, k: de.k * Math.pow(a.k / de.k, s) }; sucio = true;
+    if (u === 1) viaje = null;
+  }
   const px = x => (x - vista.x) * vista.k + lienzo.width / 2, py = y => (y - vista.y) * vista.k + lienzo.height / 2;
   function trazo(c, p, cierra) { c.moveTo(px(p[0]), py(p[1])); for (let i = 2; i < p.length; i += 2) c.lineTo(px(p[i]), py(p[i + 1])); if (cierra) c.closePath(); }
-  function dibujarFondo() {
-    const c = fondo.getContext('2d'), k = vista.k;
-    c.fillStyle = '#e6eaee'; c.fillRect(0, 0, fondo.width, fondo.height); c.lineJoin = c.lineCap = 'round';
+  function dibujarFondo(donde, T) {
+    const c = donde.getContext('2d'), k = vista.k;
+    c.fillStyle = T.suelo; c.fillRect(0, 0, fondo.width, fondo.height); c.lineJoin = c.lineCap = 'round';
     const llenar = (l, color) => { c.fillStyle = color; c.beginPath(); for (const p of l) if (p.length > 4) trazo(c, p, true); c.fill('evenodd'); };
-    llenar(mapa.verde, '#cfe0cb'); llenar(mapa.agua, '#aecbe2'); c.strokeStyle = '#aecbe2';
+    llenar(mapa.verde, T.verde); llenar(mapa.agua, T.agua); c.strokeStyle = T.agua;
     for (const r of mapa.rios) { c.lineWidth = Math.max(1, r.ancho * k); c.beginPath(); trazo(c, r.p); c.stroke(); }
-    for (const [mas, color] of [[2.5, '#c4ccd4'], [0, '#ffffff']]) { c.strokeStyle = color; for (const q of mapa.calles) { c.lineWidth = Math.max(mas ? 2 : 1, (q.ancho + mas) * k); c.beginPath(); trazo(c, q.p); c.stroke(); } }
-    c.fillStyle = '#d3dae1'; c.beginPath(); for (const e of mapa.edificios) if (!sim || !e.uso) trazo(c, e.p, true); c.fill();
-    if (sim) { c.fillStyle = '#93a5ba'; c.beginPath(); for (const e of mapa.edificios) if (e.uso) trazo(c, e.p, true); c.fill(); }
+    for (const [mas, color] of [[2.5, T.borde], [0, T.calle]]) { c.strokeStyle = color; for (const q of mapa.calles) { c.lineWidth = Math.max(mas ? 2 : 1, (q.ancho + mas) * k); c.beginPath(); trazo(c, q.p); c.stroke(); } }
+    c.fillStyle = T.casa; c.beginPath(); for (const e of mapa.edificios) if (!sim || !e.uso) trazo(c, e.p, true); c.fill();
+    if (sim) { c.fillStyle = T.uso; c.beginPath(); for (const e of mapa.edificios) if (e.uso) trazo(c, e.p, true); c.fill(); }
     if (k > 1.6) {
-      c.font = `${Math.round(11 * dpr())}px Bahnschrift, "Segoe UI", sans-serif`; c.fillStyle = '#536170'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = `${Math.round(11 * dpr())}px Bahnschrift, "Segoe UI", sans-serif`; c.fillStyle = T.letra; c.textAlign = 'center'; c.textBaseline = 'middle';
       const puestos = [];
       for (const q of mapa.calles) {
         if (!q.nombre) continue;
@@ -45,66 +62,226 @@
       }
     }
   }
+  /* ---------- luz ---------- */
+  const lim01 = v => Math.max(0, Math.min(1, v));
+  const APAGON = 1.45 * 86400; // el mismo momento en que historias.js corta la luz
+  // 0 de día, 1 de noche cerrada. Anochece de 18:30 a 20 y amanece de 6 a 7:30.
+  const oscuridad = t => { const h = sim.hora(t); return h < 12 ? 1 - lim01((h - 6) / 1.5) : lim01((h - 18.5) / 1.5); };
+  function mancha(rgb) {
+    const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 64;
+    const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, `rgba(${rgb},.95)`); gr.addColorStop(0.35, `rgba(${rgb},.35)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return c;
+  }
+  const LUZ = { farol: mancha('255,214,150'), ventana: mancha('255,190,95'), roja: mancha('255,60,95'), gente: mancha('150,195,255') };
+  const brillo = (c, m, x, y, r, a) => { c.globalAlpha = lim01(a); c.drawImage(m, x - r, y - r, r * 2, r * 2); };
+  let faroles = [], corte = null, luzVieja = '';
+  // Un farol cada 45 metros de calle; más separados si la zona es muy densa.
+  function ponerFaroles() {
+    for (let paso = 45; ; paso *= 1.4) {
+      faroles = [];
+      for (const q of mapa.calles) {
+        let falta = paso / 2;
+        for (let i = 0; i + 3 < q.p.length; i += 2) {
+          const x = q.p[i], y = q.p[i + 1], dx = q.p[i + 2] - x, dy = q.p[i + 3] - y, l = Math.hypot(dx, dy); let s = falta;
+          for (; s < l; s += paso) faroles.push([x + dx * s / l, y + dy * s / l]);
+          falta = s - l;
+        }
+      }
+      if (faroles.length < 2500) break;
+    }
+  }
+  // u: cuánto avanzó el apagón, de 0 (todo prendido) a 1 (todo a oscuras). Cruza el barrio de oeste a este.
+  function dibujarLuces(u) {
+    const c = fondoLuces.getContext('2d'), r = Math.max(5 * dpr(), 17 * vista.k); c.globalAlpha = 1; c.clearRect(0, 0, fondoLuces.width, fondoLuces.height);
+    if (u >= 1) return;
+    for (const [x, y] of faroles) {
+      if ((x / mapa.radio + 1.1) / 2.2 + Math.sin(x * 0.7 + y) * 0.04 < u * 1.1 - 0.05) continue;
+      const a = px(x), b = py(y); if (a > -r && b > -r && a < fondoLuces.width + r && b < fondoLuces.height + r) brillo(c, LUZ.farol, a, b, r, 0.42);
+    }
+    c.globalAlpha = 1;
+  }
   function rotulo(t, x, y, color, tam = 12) {
     const d = dpr(); g.font = `600 ${tam * d}px Bahnschrift, "Segoe UI", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
     const w = g.measureText(t).width + 10 * d, h = (tam + 7) * d;
     g.fillStyle = color; g.fillRect(x - w / 2, y - h / 2, w, h); g.fillStyle = '#fff'; g.fillText(t, x, y + d * 0.5);
   }
   const corrido = p => [p.x + (p.id % 7 - 3) * 0.7, p.y + (p.id % 5 - 2) * 0.9];
-  function dibujar() {
+  // Una casa con gente: azul de día, una ventana encendida de noche. Con el apagón quedan velas.
+  function pintarCasa(b, n, z, noche, velas, ahora, fuerza = 1) {
+    const e = mapa.edificios[b], d = dpr(), x = px(e.x), y = py(e.y), a = asedios.get(b), tiembla = a && !calma.matches && corriendo ? Math.sin(ahora / 28 + b) * 1.6 * d : 0;
+    g.save(); g.translate(tiembla, 0); g.beginPath(); trazo(g, e.p, true);
+    if (z) { g.globalAlpha = 0.68; g.fillStyle = noche > 0.5 ? NOCTURNO.zombi : COLOR.zombi; g.fill(); if (noche > 0) brillo(g, LUZ.roja, x, y, Math.max(12 * d, 16 * vista.k), noche * 0.7); }
+    else {
+      if (noche < 1) { g.globalAlpha = 0.47 * (1 - noche) * fuerza; g.fillStyle = COLOR.sano; g.fill(); }
+      if (noche > 0) {
+        const vela = velas ? 0.62 + (calma.matches ? 0 : 0.1 * Math.sin(ahora / 170 + b * 1.7) + 0.06 * Math.sin(ahora / 71 + b)) : 1, f = noche * fuerza * vela;
+        g.globalAlpha = lim01(f); g.fillStyle = velas ? '#ffab4a' : '#ffd27a'; g.fill();
+        brillo(g, LUZ.ventana, x, y, Math.max(9 * d, 13 * vista.k) * (1 + Math.min(8, n) * 0.09), f * 0.75);
+      }
+    }
+    g.restore();
+  }
+
+  /* ---------- asedios ---------- */
+  // Casa atacada: cuánto le queda a la puerta desde que empezaron los golpes.
+  const asedios = new Map(), avisadas = new Set();
+  let destellos = [], foco = null, velFreno = 60, marcaMomento = null;
+  const sanosEn = b => [...sim.ocup[b]].filter(q => q.estado === 'sano');
+  function cartel(texto, abajo) { $('momento').replaceChildren(el('span', { textContent: texto }), ...(abajo ? [el('small', { textContent: abajo })] : [])); $('momento').hidden = false; }
+  function irA(x, y) { if (siguiendo || arr) return; if (!previa) previa = { ...(viaje ? viaje.a : vista) }; mover({ x, y, k: Math.max(vista.k, 1.7 * dpr()) }); }
+  function vigilar(ahora) {
+    if (!sim || sim.fin) { asedios.clear(); foco = null; return; }
+    const hoy = new Map(); for (const z of sim.zombis) if (z.vivo && z.b < 0 && z.asedio >= 0) hoy.set(z.asedio, (hoy.get(z.asedio) || 0) + 1);
+    const sigue = b => hoy.has(b) && sim.ocup[b].size && [...sim.ocup[b]].every(q => q.estado === 'sano');
+    for (const [b, n] of hoy) {
+      if (!sigue(b)) continue;
+      let a = asedios.get(b); if (!a) asedios.set(b, a = { ini: 0.2 });
+      a.n = n; a.ini = Math.max(a.ini, sim.puerta[b]); a.queda = lim01(sim.puerta[b] / a.ini);
+    }
+    for (const b of [...asedios.keys()]) if (!sigue(b)) {
+      const cayo = [...sim.ocup[b]].some(q => q.estado !== 'sano') || sim.puerta[b] === 0.5; asedios.delete(b);
+      destellos.push({ b, cayo, t0: ahora });
+      if (foco && foco.b === b) {
+        cartel(cayo ? 'La puerta no aguantó.' : sanosEn(b).length ? 'La puerta aguantó. Esta vez.' : 'Los golpes paran. Ya no queda nadie adentro.');
+        frenoHasta = ahora + 2800; frenoLibre = ahora + 2800; foco = null;
+      }
+    }
+    if (foco && ahora > frenoHasta) foco = null;
+    if (foco) { if (corriendo) Sonido.hecho({ tipo: 'irrupcion' }, desde(mapa.edificios[foco.b])); return; }
+    if (!corriendo || !$('freno').checked || ahora < frenoLibre) return;
+    // Solo frena por gente conocida, una vez por casa y por noche: hay cientos de asedios por partida.
+    for (const [b, a] of asedios) {
+      const clave = b + '|' + Math.floor(sim.t / 43200); if (a.queda > 0.8 || avisadas.has(clave)) continue;
+      const l = sanosEn(b), conocidos = l.filter(p => p === elegido || p.ia || destacadas.includes(p)); if (!conocidos.length) continue;
+      const orden = [...new Set([...conocidos, ...l])], e = mapa.edificios[b], mas = orden.length - 2;
+      avisadas.add(clave); foco = { b }; evMomento = { quien: orden.map(p => p.id) }; marcaMomento = { x: e.x, y: e.y, nombres: orden.slice(0, 3).map(p => p.nombre), t0: ahora };
+      cartel(`${a.n === 1 ? 'Un zombi golpea' : `${a.n} zombis golpean`} la puerta. Adentro ${l.length === 1 ? 'está' : 'están'} ${orden.length === 1 ? orden[0].nombre : orden.length === 2 ? `${orden[0].nombre} y ${orden[1].nombre}` : `${orden[0].nombre}, ${orden[1].nombre} y ${mas === 1 ? 'otra persona' : `otras ${mas} personas`}`}.`.replace(/ y (?=H?[IÍií])/g, ' e '), '¿Aguanta?');
+      velFreno = 120; frenoHasta = ahora + 14000; frenoLibre = ahora + 20000; deuda = 0; irA(e.x, e.y); break;
+    }
+  }
+  function dibujarAsedios(ahora, noche, d) {
+    for (const [b, a] of asedios) {
+      const e = mapa.edificios[b], x = px(e.x), y = py(e.y), r = Math.max(9 * d, 11 * vista.k), grave = a.queda < 0.4;
+      g.lineWidth = 3 * d; g.strokeStyle = noche > 0.5 ? '#ffffff30' : '#1a253130'; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+      g.strokeStyle = grave ? (noche > 0.5 ? NOCTURNO.zombi : COLOR.zombi) : noche > 0.5 ? '#ffffff' : '#1a2531'; g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * a.queda); g.stroke();
+    }
+    destellos = destellos.filter(q => ahora - q.t0 < 700);
+    if (!calma.matches) for (const q of destellos) {
+      const e = mapa.edificios[q.b], u = (ahora - q.t0) / 700; g.globalAlpha = (1 - u) * 0.8; g.lineWidth = 3 * d; g.strokeStyle = q.cayo ? NOCTURNO.zombi : noche > 0.5 ? '#ffffff' : '#14386b';
+      g.beginPath(); g.arc(px(e.x), py(e.y), Math.max(9 * d, 11 * vista.k) * (1 + u * (q.cayo ? 1.6 : 0.5)), 0, 7); g.stroke(); g.globalAlpha = 1;
+    }
+  }
+
+  /* ---------- la película ---------- */
+  // Toda la partida en 20 segundos, con lo que ya guarda el motor: cuándo se sostuvo cada casa y dónde cayó cada persona.
+  let peli = null;
+  const DURA = 20000;
+  function verPelicula() {
+    elegido = null; casa = -1; siguiendo = false; parada = -1; evMomento = null; encuadrar();
+    peli = { t0: performance.now(), fin: sim.t, T: 0,
+      caidas: sim.ev.filter(e => e.tipo === 'irrupcion'), muertes: sim.personas.filter(p => p.estado !== 'sano').map(p => ({ t: p.fin, x: sim.ev[p.evFin].x, y: sim.ev[p.evFin].y })) };
+    $('momento').hidden = false;
+  }
+  function cortarPelicula() { if (!peli) return; peli = null; $('momento').hidden = true; $('reloj').textContent = sim ? sim.reloj() : ''; }
+  function pasarPelicula(ahora) {
+    if (!peli) return;
+    if (ahora - peli.t0 > DURA + 3500) return cortarPelicula();
+    const T = peli.T = lim01((ahora - peli.t0) / DURA) * peli.fin; let v = sim.personas.length;
+    if (T >= peli.fin) v = sim.vivos().length; else for (const h of sim.historia) { if (h[0] > T) break; v = h[1]; }
+    const texto = T >= peli.fin ? `Quedan ${v} de ${sim.personas.length}.` : `Día ${sim.dia(T)}. ${v} con vida.`;
+    if (peli.texto !== texto) { peli.texto = texto; cartel(texto, 'Toda la partida en 20 segundos. Tocá acá para saltearla.'); }
+    $('reloj').textContent = sim.reloj(T);
+  }
+  function dibujarPelicula(ahora, noche, velas, d) {
+    const T = peli.T, luces = new Map();
+    g.strokeStyle = '#b4c3d8'; g.lineWidth = 1.4 * d; g.beginPath();
+    for (const m of peli.muertes) if (m.t <= T) { const x = px(m.x), y = py(m.y), q = 3 * d; g.moveTo(x, y - q); g.lineTo(x, y + q); g.moveTo(x - q * 0.7, y - q * 0.3); g.lineTo(x + q * 0.7, y - q * 0.3); }
+    g.stroke();
+    // Las casas se miden cada media hora: la luz se desvanece en ese rato.
+    for (const r of sim.refugios) if (r.desde <= T) { const f = r.hasta >= peli.fin - 1 ? 1 : 1 - lim01((T - r.hasta) / 1800); if (f > 0) luces.set(r.b, { f: Math.max(f, (luces.get(r.b) || { f: 0 }).f), n: r.gente }); }
+    for (const [b, l] of luces) pintarCasa(b, l.n, 0, noche, velas, ahora, l.f);
+    for (const e of peli.caidas) { const u = (T - e.t) / 9000; if (u >= 0 && u < 1) { brillo(g, LUZ.roja, px(e.x), py(e.y), 20 * d, 1 - u); g.globalAlpha = 1; } }
+  }
+
+  function dibujar(ahora) {
     const d = medidas();
     if (!mapa) return;
     if (sim && siguiendo && elegido) { const dx = elegido.x - vista.x, dy = elegido.y - vista.y; if (Math.hypot(dx, dy) * vista.k > 1) { vista.x += dx * 0.15; vista.y += dy * 0.15; sucio = true; } }
-    if (sucio) { dibujarFondo(); sucio = false; }
-    g.drawImage(fondo, 0, 0);
+    viajar(ahora);
+    // En el recorrido final, cada momento se ve con la luz de su hora. La película es siempre penumbra: así se ven las ventanas.
+    const T = !sim ? 0 : peli ? peli.T : epilogo && parada >= 0 ? epilogo.ep.momentos[parada].t : sim.t;
+    const noche = !sim ? 0 : peli ? 0.88 + 0.12 * oscuridad(T) : oscuridad(T), velas = T >= APAGON, N = noche > 0.5, C = N ? NOCTURNO : COLOR, tinta = N ? '#dce9ff' : '#14386b', oscuro = N ? '#e8f0fb' : '#1a2531';
+    if (sucio) { fondo.viejo = fondoNoche.viejo = true; luzVieja = ''; sucio = false; }
+    if (fondo.viejo && noche < 1) { const a = performance.now(); dibujarFondo(fondo, DIA); costoFondo = performance.now() - a; fondo.viejo = false; }
+    if (fondoNoche.viejo && noche > 0) { const a = performance.now(); dibujarFondo(fondoNoche, NOCHE); costoFondo = Math.max(noche < 1 ? costoFondo : 0, performance.now() - a); fondoNoche.viejo = false; }
+    if (noche < 1) g.drawImage(fondo, 0, 0);
+    if (noche > 0) {
+      g.globalAlpha = noche; g.drawImage(fondoNoche, 0, 0);
+      const u = !velas ? 0 : peli ? lim01((T - APAGON) / 9000) : corte !== null && !calma.matches ? lim01((ahora - corte) / 3000) : 1, f = u.toFixed(2);
+      if (f !== luzVieja) { luzVieja = f; dibujarLuces(u); }
+      if (u < 1) g.drawImage(fondoLuces, 0, 0);
+      g.globalAlpha = 1;
+    }
     if (!sim) return;
+    if (peli) return dibujarPelicula(ahora, noche, velas, d);
     const base = new Map();
     for (const gr of sim.grupos) if (gr.base >= 0 && gr.m.length) base.set(gr.base, gr);
     const r = Math.max(2.4 * d, Math.min(6 * d, 2 * vista.k)), ver = (x, y) => x > -20 && y > -20 && x < lienzo.width + 20 && y < lienzo.height + 20;
     sim.ocup.forEach((o, b) => {
       if (!o.size) return;
       let n = 0, z = 0; for (const q of o) if (q.estado === 'sano') n++; else z++;
-      g.fillStyle = z ? '#c22455aa' : '#2563b877'; g.beginPath(); trazo(g, mapa.edificios[b].p, true); g.fill();
-      if (vista.k > 1.3 * d) { const e = mapa.edificios[b], x = px(e.x), y = py(e.y); if (ver(x, y) && n) { g.fillStyle = '#14386b'; g.font = `600 ${11 * d}px Bahnschrift, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, x, y); } }
+      pintarCasa(b, n, z, noche, velas, ahora);
+      if (vista.k > 1.3 * d) { const e = mapa.edificios[b], x = px(e.x), y = py(e.y); if (ver(x, y) && n) { g.fillStyle = N ? (z ? '#ffffff' : '#3a2200') : '#14386b'; g.font = `600 ${11 * d}px Bahnschrift, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, x, y); } }
     });
-    if (casa >= 0) { g.strokeStyle = '#14386b'; g.lineWidth = 3 * d; g.beginPath(); trazo(g, mapa.edificios[casa].p, true); g.stroke(); }
+    dibujarAsedios(ahora, noche, d);
+    if (casa >= 0) { g.strokeStyle = tinta; g.lineWidth = 3 * d; g.beginPath(); trazo(g, mapa.edificios[casa].p, true); g.stroke(); }
     const puestos = [];
     for (const u in sim.lug) for (const b of sim.lug[u]) {
       const e = mapa.edificios[b], x = px(e.x), y = py(e.y) - 15 * d;
       if (!ver(x, y) || (vista.k < 0.75 * d && puestos.some(q => Math.abs(q[0] - x) < 74 * d && Math.abs(q[1] - y) < 20 * d))) continue;
-      puestos.push([x, y]); rotulo(vista.k > 1.6 * d && e.nombre ? e.nombre : SITIO[u], x, y, '#5a6c80', 11);
+      puestos.push([x, y]); rotulo(vista.k > 1.6 * d && e.nombre ? e.nombre : SITIO[u], x, y, N ? '#3b4c68' : '#5a6c80', 11);
     }
     for (const p of sim.personas) if (p.estado === 'sano' && p.b < 0) {
       const [ax, ay] = corrido(p), x = px(ax), y = py(ay); if (!ver(x, y)) continue;
-      g.fillStyle = p.mord ? COLOR.mord : COLOR.sano; g.beginPath(); g.arc(x, y, p.edad < 13 ? r * 0.75 : r, 0, 7); g.fill();
-      if (p.arma) { g.strokeStyle = '#1a2531'; g.lineWidth = 1.5 * d; g.stroke(); }
-      if (vista.k > 2.2 * d) { g.fillStyle = '#1a2531'; g.font = `${11 * d}px Bahnschrift, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(p.nombre, x + r + 3 * d, y); }
+      if (noche > 0) { brillo(g, LUZ.gente, x, y, r * 4, noche * 0.6); g.globalAlpha = 1; }
+      g.fillStyle = p.mord ? C.mord : C.sano; g.beginPath(); g.arc(x, y, p.edad < 13 ? r * 0.75 : r, 0, 7); g.fill();
+      if (p.arma) { g.strokeStyle = oscuro; g.lineWidth = 1.5 * d; g.stroke(); }
+      if (vista.k > 2.2 * d) { g.fillStyle = oscuro; g.font = `${11 * d}px Bahnschrift, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(p.nombre, x + r + 3 * d, y); }
     }
-    g.fillStyle = COLOR.zombi; g.beginPath();
+    if (noche > 0) { for (const z of sim.zombis) if (z.vivo && z.b < 0) { const [ax, ay] = corrido(z), x = px(ax), y = py(ay); if (ver(x, y)) brillo(g, LUZ.roja, x, y, r * 4.5, noche * 0.75); } g.globalAlpha = 1; }
+    g.fillStyle = C.zombi; g.beginPath();
     for (const z of sim.zombis) if (z.vivo && z.b < 0) { const [ax, ay] = corrido(z), x = px(ax), y = py(ay), q = r * 1.4; g.moveTo(x, y - q); g.lineTo(x + q, y); g.lineTo(x, y + q); g.lineTo(x - q, y); g.closePath(); }
     g.fill();
     for (const p of sim.personas) if (p.ia && p.estado === 'sano' && p !== elegido) {
       const [ax, ay] = p.b >= 0 ? [p.x, p.y] : corrido(p), x = px(ax), y = py(ay); if (!ver(x, y)) continue;
-      g.strokeStyle = COLOR.ia; g.lineWidth = 2.5 * d; g.beginPath(); g.arc(x, y, 9 * d, 0, 7); g.stroke(); rotulo(p.nombre, x, y - 20 * d, COLOR.ia, 11);
+      g.strokeStyle = C.ia; g.lineWidth = 2.5 * d; g.beginPath(); g.arc(x, y, 9 * d, 0, 7); g.stroke(); rotulo(p.nombre, x, y - 20 * d, COLOR.ia, 11);
+    }
+    if (marcaMomento && !$('momento').hidden && parada < 0) {
+      const m = marcaMomento, x = px(m.x), y = py(m.y), u = calma.matches ? 1 : ((ahora - m.t0) % 1500) / 1500, r = Math.max(17 * d, 15 * vista.k);
+      if (!foco) { // en un asedio, el anillo es el de la puerta
+        g.strokeStyle = tinta; g.lineWidth = 3 * d; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+        g.globalAlpha = 1 - u; g.lineWidth = 2 * d; g.beginPath(); g.arc(x, y, r * (1 + u * 0.7), 0, 7); g.stroke(); g.globalAlpha = 1;
+      }
+      m.nombres.forEach((n, i) => rotulo(n, x, y - r - (14 + (m.nombres.length - 1 - i) * 22) * d, '#14386b', 13));
     }
     if (epilogo && parada >= 0) {
       const e = epilogo.ep.momentos[parada], x = px(e.x), y = py(e.y);
-      g.strokeStyle = '#14386b'; g.lineWidth = 3 * d; g.beginPath(); g.arc(x, y, 14 * d, 0, 7); g.stroke(); rotulo(sim.reloj(e.t), x, y - 28 * d, '#14386b', 13);
+      g.strokeStyle = tinta; g.lineWidth = 3 * d; g.beginPath(); g.arc(x, y, 14 * d, 0, 7); g.stroke(); rotulo(sim.reloj(e.t), x, y - 28 * d, '#14386b', 13);
     }
     if (elegido && elegido.estado === 'sano') {
       const [ax, ay] = elegido.b >= 0 ? [elegido.x, elegido.y] : corrido(elegido), x = px(ax), y = py(ay);
-      g.strokeStyle = '#14386b'; g.lineWidth = 3 * d; g.beginPath(); g.arc(x, y, 12 * d, 0, 7); g.stroke(); rotulo(elegido.nombre, x, y - 26 * d, '#14386b', 13);
+      g.strokeStyle = tinta; g.lineWidth = 3 * d; g.beginPath(); g.arc(x, y, 12 * d, 0, 7); g.stroke(); rotulo(elegido.nombre, x, y - 26 * d, '#14386b', 13);
     }
   }
   const punto = ev => { const r = lienzo.getBoundingClientRect(), d = dpr(); return { x: ((ev.clientX - r.left) * d - lienzo.width / 2) / vista.k + vista.x, y: ((ev.clientY - r.top) * d - lienzo.height / 2) / vista.k + vista.y }; };
   let arr = null;
-  lienzo.addEventListener('pointerdown', ev => { arr = { cx: ev.clientX, cy: ev.clientY, x: vista.x, y: vista.y, m: false }; lienzo.setPointerCapture(ev.pointerId); });
-  lienzo.addEventListener('pointermove', ev => { if (!arr) return; const dx = ev.clientX - arr.cx, dy = ev.clientY - arr.cy; if (Math.hypot(dx, dy) > 4) arr.m = true; if (arr.m) { siguiendo = false; vista.x = arr.x - dx * dpr() / vista.k; vista.y = arr.y - dy * dpr() / vista.k; sucio = true; } });
+  lienzo.addEventListener('pointerdown', ev => { cortarPelicula(); arr = { cx: ev.clientX, cy: ev.clientY, x: vista.x, y: vista.y, m: false }; lienzo.setPointerCapture(ev.pointerId); });
+  lienzo.addEventListener('pointermove', ev => { if (!arr) return; const dx = ev.clientX - arr.cx, dy = ev.clientY - arr.cy; if (Math.hypot(dx, dy) > 4) arr.m = true; if (arr.m) { soltarCamara(); siguiendo = false; vista.x = arr.x - dx * dpr() / vista.k; vista.y = arr.y - dy * dpr() / vista.k; sucio = true; } });
   lienzo.addEventListener('pointercancel', () => { arr = null; });
   lienzo.addEventListener('pointerup', ev => { const a = arr; arr = null; if (a && !a.m && sim) tocar(punto(ev)); });
-  function acercar(f, p) { const k = Math.min(30, Math.max(0.1, vista.k * f)); if (p && !siguiendo) { vista.x = p.x - (p.x - vista.x) * vista.k / k; vista.y = p.y - (p.y - vista.y) * vista.k / k; } vista.k = k; sucio = true; }
+  function acercar(f, p) { soltarCamara(); const k = Math.min(30, Math.max(0.1, vista.k * f)); if (p && !siguiendo) { vista.x = p.x - (p.x - vista.x) * vista.k / k; vista.y = p.y - (p.y - vista.y) * vista.k / k; } vista.k = k; sucio = true; }
   lienzo.addEventListener('wheel', ev => { ev.preventDefault(); acercar(Math.exp(-ev.deltaY * 0.0015), punto(ev)); }, { passive: false });
-  lienzo.addEventListener('keydown', ev => { const p = 60 / vista.k, m = { ArrowLeft: [-p, 0], ArrowRight: [p, 0], ArrowUp: [0, -p], ArrowDown: [0, p] }[ev.key]; if (m) { siguiendo = false; vista.x += m[0]; vista.y += m[1]; sucio = true; ev.preventDefault(); } else if (ev.key === '+') acercar(1.3); else if (ev.key === '-') acercar(1 / 1.3); });
+  lienzo.addEventListener('keydown', ev => { const p = 60 / vista.k, m = { ArrowLeft: [-p, 0], ArrowRight: [p, 0], ArrowUp: [0, -p], ArrowDown: [0, p] }[ev.key]; if (m) { soltarCamara(); siguiendo = false; vista.x += m[0]; vista.y += m[1]; sucio = true; ev.preventDefault(); } else if (ev.key === '+') acercar(1.3); else if (ev.key === '-') acercar(1 / 1.3); });
   $('mas').onclick = () => acercar(1.4); $('menos').onclick = () => acercar(1 / 1.4);
   function tocar(p) {
     let m = null, dm = 14 * dpr() / vista.k;
@@ -114,6 +291,7 @@
     if (casa >= 0) mostrar('personas');
   }
   function elegir(p, ir) {
+    cortarPelicula(); soltarCamara();
     elegido = p; casa = -1; leyendo = null; siguiendo = !!ir && p.estado === 'sano';
     if (siguiendo) { vista.k = Math.max(vista.k, 1.7 * dpr()); sucio = true; }
     mostrar('personas');
@@ -155,31 +333,31 @@
   function pintar(ya) {
     if (!sim) return;
     const t = performance.now();
-    if (!ya && (t - ultimo < (pestana === 'historias' ? 2500 : 500) || apretado)) { $('reloj').textContent = sim.reloj(); return; }
-    ultimo = t; $('reloj').textContent = sim.reloj();
+    if (!ya && (t - ultimo < (pestana === 'historias' ? 2500 : 500) || apretado)) { if (!peli) $('reloj').textContent = sim.reloj(); return; }
+    ultimo = t; if (!peli) $('reloj').textContent = sim.reloj();
     const v = sim.personas.filter(p => p.estado === 'sano').length;
     $('resumen').textContent = `${v} con vida de ${sim.personas.length}. ${sim.zombis.filter(z => z.vivo).length} zombis a la vista.${sim.op.ia.length ? ` IA: ${sim.preguntas} de ${topeIA} consultas${tokens ? `, ${tokens.toLocaleString('es-AR')} tokens` : ''}.` : ''}`;
-    if (sim.fin && $('fin').hidden) { $('fin').hidden = false; $('fin').textContent = sim.fin.texto; pausar(false); $('play').disabled = true; $('play').textContent = 'Terminó'; $('momento').hidden = true; $('tabEpilogo').hidden = false; if (!(pestana === 'personas' && elegido)) return mostrar('epilogo'); }
+    if (sim.fin && $('fin').hidden) { $('fin').hidden = false; $('fin').textContent = sim.fin.texto; pausar(false); $('play').disabled = true; $('play').textContent = 'Terminó'; $('momento').hidden = true; $('tabEpilogo').hidden = false; if (!(pestana === 'personas' && elegido)) { mostrar('epilogo'); if (!calma.matches) verPelicula(); return; } }
     ({ epilogo: pintarEpilogo, historias: pintarHistorias, personas: pintarPersonas, cronica: pintarCronica })[pestana]();
   }
   // Lleva el mapa al lugar de un momento clave y lo cuenta.
   function irMomento(k) {
-    const l = epilogo.ep.momentos; if (!l.length) return;
+    const l = epilogo.ep.momentos; if (!l.length) return; cortarPelicula(); soltarCamara();
     parada = Math.max(0, Math.min(l.length - 1, k)); const e = l[parada];
     elegido = null; siguiendo = false; casa = -1; vista.x = e.x; vista.y = e.y; vista.k = Math.max(vista.k, 1.7 * dpr()); sucio = true;
-    evMomento = e; $('momento').textContent = R.frase(sim, e) + '.'; $('momento').hidden = false;
+    evMomento = e; cartel(R.frase(sim, e) + '.', R.memoria(sim, e));
     epilogo.botones.forEach((b, i) => b.setAttribute('aria-current', i === parada));
     epilogo.antes.disabled = parada === 0; epilogo.sigue.disabled = parada === l.length - 1; epilogo.sigue.textContent = 'Siguiente'; epilogo.cuenta.textContent = `${parada + 1} de ${l.length}`;
   }
   function pintarEpilogo() {
     if (firma === 'epilogo') return; firma = 'epilogo';
     const ep = R.epilogo(sim), c = el('button', { textContent: 'Copiar epílogo', onclick: async () => { try { await navigator.clipboard.writeText(R.epilogoTexto(sim, ep)); c.textContent = 'Copiado'; } catch { aviso('No se pudo copiar. Seleccioná el texto a mano.'); } } });
-    const verCasa = b => { const e = mapa.edificios[b]; casa = b; vista.x = e.x; vista.y = e.y; vista.k = Math.max(vista.k, 1.7 * dpr()); sucio = true; };
+    const verCasa = b => { cortarPelicula(); soltarCamara(); const e = mapa.edificios[b]; casa = b; vista.x = e.x; vista.y = e.y; vista.k = Math.max(vista.k, 1.7 * dpr()); sucio = true; };
     const persona = p => el('button', { className: 'persona', onclick: () => elegir(p, true) }, marca(p), el('span', {}, `${p.nombre} ${p.apellido}, ${p.edad}`, el('small', { textContent: R.destino(sim, p) })));
     const antes = el('button', { textContent: 'Anterior', disabled: true, onclick: () => irMomento(parada - 1) }), sigue = el('button', { className: 'fuerte', textContent: 'Recorrer', onclick: () => irMomento(parada + 1) }), cuenta = el('span', { className: 'nota' });
     const botones = ep.momentos.map((e, k) => el('button', { onclick: () => irMomento(k) }, el('time', { textContent: sim.reloj(e.t) }), R.frase(sim, e) + '.'));
     epilogo = { ep, botones, antes, sigue, cuenta }; parada = -1;
-    $('epilogo').replaceChildren(el('div', { className: 'botones' }, c, botonEnlace()),
+    $('epilogo').replaceChildren(el('div', { className: 'botones' }, el('button', { className: 'fuerte', textContent: 'Ver la película', onclick: verPelicula }), c, botonEnlace()),
       ...ep.partes.map(q => el('div', { className: 'parte' }, el('h2', { textContent: q.titulo }), el('p', { textContent: q.texto }),
         q.lugar !== undefined ? el('button', { className: 'ver', textContent: 'Ver en el mapa', onclick: () => verCasa(q.lugar) }) : null,
         ...(q.ev ? [...new Set(q.ev.quien)].slice(0, 2) : q.quien !== undefined ? [q.quien] : []).flatMap(i => [el('button', { className: 'ver', textContent: `Ver a ${sim.personas[i].nombre}`, onclick: () => elegir(sim.personas[i], true) }), ' ']))),
@@ -281,7 +459,7 @@
     try {
       const m = c.lat === undefined ? Mapa.ciudadInventada(radio) : Mapa.construirMapa(await traer(`/api/mapa?lat=${c.lat}&lon=${c.lon}&radio=${radio}`), c.lat, c.lon, radio);
       if (n !== pedido) return;
-      mapa = m; origen = { c, radio }; $('lugar').textContent = c.nombre; encuadrar(); $('empezar').disabled = false; aviso('');
+      mapa = m; ponerFaroles(); origen = { c, radio }; $('lugar').textContent = c.nombre; encuadrar(); $('empezar').disabled = false; aviso('');
       const u = m.edificios.filter(e => e.uso).length;
       $('notaLugares').textContent = u ? `OpenStreetMap conoce ${u} lugares útiles acá: comercios, farmacias, escuelas y otros. Los que falten se ubican al azar.` : 'OpenStreetMap no tiene comercios ni comisarías cargados acá: se ubican al azar.';
     } catch (e) { if (n !== pedido) return; console.error(e); aviso(`No se pudo cargar ${c.nombre}: ${e.message}`, true); $('empezar').disabled = !mapa; if (!mapa) $('lugar').textContent = 'Sin mapa'; }
@@ -379,7 +557,7 @@
     ultimoAmbiente = ahora;
     if (!sim) return Sonido.ambiente({ noche: false, tension: 0, corre: false });
     const cerca = sim.zombis.filter(z => z.vivo && desde(z).vol === 1).length;
-    Sonido.ambiente({ noche: sim.noche(), tension: Math.min(1, cerca / 12 + (sim.noche() ? 0.25 : 0)), corre: corriendo && !sim.fin });
+    Sonido.ambiente({ noche: sim.noche(), tension: Math.min(1, Math.max(foco && asedios.has(foco.b) ? 1.1 - asedios.get(foco.b).queda * 0.5 : 0, cerca / 12 + (sim.noche() ? 0.25 : 0))), corre: corriendo && !sim.fin });
   }
 
   /* ---------- correr ---------- */
@@ -388,7 +566,7 @@
     const ia = elenco();
     if (ia.length && !(cfgIA && cfgIA.tipo && $('ajustesIA').hidden)) { $('estadoIA').textContent = 'Antes de empezar, probá la conexión con la IA. O elegí "Ninguno" para jugar sin IA.'; $('probarIA').focus(); return; }
     topeIA = +$('topeIA').value; tokens = fallas = 0; esperando = null; cartelIA('');
-    epilogo = null; parada = -1; $('tabEpilogo').hidden = true;
+    epilogo = peli = foco = marcaMomento = corte = null; parada = -1; asedios.clear(); avisadas.clear(); destellos = []; soltarCamara(); $('tabEpilogo').hidden = true;
     sim = new Historia(mapa, { ia, preguntas: ia.length ? topeIA : 0, semilla: +$('semilla').value || 1, poblacion: +$('pob').value, dias: +$('dias').value, presion: +$('presion').value });
     partida = { ...origen, op: sim.op }; history.replaceState(null, '', enlace());
     const con = sim.personas.filter(p => p.edad > 17), pick = (f, n) => con.filter(p => f(p) && !destacadas.includes(p)).slice(0, n).forEach(p => destacadas.push(p));
@@ -397,19 +575,24 @@
     $('inicio').hidden = true; $('panel').hidden = $('barra').hidden = false; $('fin').hidden = $('momento').hidden = true; $('play').disabled = false;
     mostrar('personas'); pausar(true);
   };
-  function otra() { sim = null; epilogo = null; parada = -1; esperando = null; cartelIA(''); leyendo = null; pausar(false); sucio = true; $('inicio').hidden = false; $('panel').hidden = $('barra').hidden = $('momento').hidden = true; $('reloj').textContent = ''; $('semilla').value = (+$('semilla').value || 0) + 1; document.querySelector('aside').scrollTop = 0; }
+  function otra() { cortarPelicula(); soltarCamara(); sim = null; epilogo = null; parada = -1; esperando = null; cartelIA(''); leyendo = null; pausar(false); sucio = true; $('inicio').hidden = false; $('panel').hidden = $('barra').hidden = $('momento').hidden = true; $('reloj').textContent = ''; $('semilla').value = (+$('semilla').value || 0) + 1; document.querySelector('aside').scrollTop = 0; }
   function pausar(v) { corriendo = v; $('play').textContent = sim && sim.fin ? 'Terminó' : v ? 'Pausar' : 'Seguir'; }
   $('play').onclick = () => pausar(!corriendo);
   document.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { vel = +b.dataset.v; deuda = 0; frenoHasta = 0; document.querySelectorAll('[data-v]').forEach(o => o.setAttribute('aria-pressed', o === b)); }; });
   let evMomento = null;
-  $('momento').onclick = () => { if (evMomento && evMomento.quien.length) elegir(sim.personas[evMomento.quien[0]], true); };
+  $('momento').onclick = () => { if (peli) return cortarPelicula(); if (evMomento && evMomento.quien.length) elegir(sim.personas[evMomento.quien[0]], true); };
   function novedades(ahora) {
     let mejor = null;
     for (; visto < sim.ev.length; visto++) { const e = sim.ev[visto]; if (e.peso >= 2) Sonido.hecho(e, e.quien.length ? desde(e) : {}); if (e.peso >= 4 && e.quien.length && (!mejor || e.peso > mejor.peso)) mejor = e; }
+    if (corte === null && !sim.telefonos) {
+      corte = ahora;
+      if ($('freno').checked && !sim.fin) { evMomento = marcaMomento = foco = null; cartel('Se cortan la luz y los teléfonos.', 'Desde ahora, velas.'); velFreno = 60; frenoHasta = ahora + 4500; frenoLibre = ahora + 8000; deuda = 0; if (!siguiendo && !arr) { if (!previa) previa = { ...(viaje ? viaje.a : vista) }; mover(general()); } return true; }
+    }
     if (!mejor || !$('freno').checked || ahora < frenoLibre || sim.fin) return false;
-    evMomento = mejor; $('momento').textContent = R.frase(sim, mejor) + '.'; $('momento').hidden = false;
+    evMomento = mejor; cartel(R.frase(sim, mejor) + '.', R.memoria(sim, mejor)); velFreno = 60;
+    marcaMomento = { x: mejor.x, y: mejor.y, nombres: [...new Set(mejor.quien.filter((_, k) => mejor.texto.includes(`{${k}}`)))].slice(0, 3).map(i => sim.personas[i].nombre), t0: ahora };
     frenoHasta = ahora + 6000; frenoLibre = ahora + 15000; deuda = 0;
-    if (!siguiendo && !arr) { vista.x = mejor.x; vista.y = mejor.y; vista.k = Math.max(vista.k, 1.4 * dpr()); sucio = true; }
+    irA(mejor.x, mejor.y);
     return true;
   }
   let antes = performance.now();
@@ -418,14 +601,15 @@
     if (sim && sim.consultas.length && !esperando) preguntar();
     if (!$('pensando').hidden && ahora > pensarHasta) cartelIA('');
     if (sim && corriendo && !sim.consultas.length) {
-      const v = ahora < frenoHasta ? Math.min(60, vel) : vel;
+      const v = ahora < frenoHasta ? Math.min(velFreno, vel) : vel;
       deuda = Math.min(deuda + dt * v / 2, v * 0.1);
       const tope = performance.now() + 20;
       while (deuda >= 1 && !sim.fin && performance.now() < tope) { sim.paso(); deuda--; if (sim.consultas.length) break; if (sim.ev.length > visto && novedades(ahora)) break; }
     }
-    if (!$('momento').hidden && ahora > frenoHasta && corriendo) $('momento').hidden = true;
+    vigilar(ahora); pasarPelicula(ahora);
+    if (!$('momento').hidden && ahora > frenoHasta && corriendo) { $('momento').hidden = true; marcaMomento = null; if (previa && !siguiendo) { mover(previa); previa = null; } }
     if (sim && sim.tiros > tiros) { tiros = sim.tiros; Sonido.disparo(desde(sim.tiroEn)); }
-    ambiente(ahora); dibujar(); pintar(false); requestAnimationFrame(cuadro);
+    ambiente(ahora); dibujar(ahora); pintar(false); requestAnimationFrame(cuadro);
   }
   const compartido = leerEnlace(); textos(); requestAnimationFrame(cuadro);
   cargar(compartido || { lat: -34.2437, lon: -59.4734, nombre: 'San Antonio de Areco' });
