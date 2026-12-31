@@ -36,6 +36,16 @@ for (const semilla of (v.SEMILLAS || '1').split(',').map(Number)) {
   console.log(`semilla ${semilla}: ${s.fin.texto} vivos por día ${s.historia.filter((_, i) => i % 48 === 0).map(h => h[1] + '/' + h[2] + 'z').join(' ')} ${s.ms.toFixed(3)} ms/paso`);
   console.log(' ', Object.entries(k).sort((a, b) => b[1] - a[1]).map(q => q.join(':')).join(' '));
   for (const a of R.arcos(s, 40)) { const t = R.aTexto(R.relato(s, a)); assert(!/undefined|NaN|null|\{/.test(t), 'texto roto: ' + t.match(/.{30}(undefined|NaN|null|\{).{30}/)); }
+  for (const a of R.arcos(s, 40)) {
+    const m = a.titulo.match(/^Lo que escondía (.+)$/);
+    if (m) assert(a.evs.some(e => e.tipo === 'oculta' && s.personas[e.quien[0]].nombre === m[1]), 'el título culpa a quien no escondió nada: ' + a.titulo);
+    assert(a.protas.length, 'relato sin protagonistas');
+    for (const i of a.protas) assert(a.evs.some(e => e.quien.some((q, k) => q === i && e.texto.includes(`{${k}}`))), 'protagonista que el relato no nombra');
+  }
+  const ep = R.epilogo(s), te = R.epilogoTexto(s, ep);
+  assert(!/undefined|NaN|null|\{/.test(te), 'epílogo roto: ' + te);
+  assert.strictEqual(ep.vivos.length, s.vivos().length); assert(ep.momentos.length && ep.partes.length);
+  if (v.EPILOGO) console.log('\n' + te + '\n');
   for (const p of s.personas) { const t = R.aTexto(R.biografia(s, p)); assert(!/undefined|NaN|null|\{/.test(t), 'biografía rota: ' + t); }
 }
 if (v.IGUAL) assert.deepStrictEqual(correr(ultimo.op.semilla).ev, ultimo.ev, 'la misma semilla debe contar lo mismo');

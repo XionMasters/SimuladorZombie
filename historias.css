@@ -15,6 +15,12 @@ body { grid-template-columns: minmax(0, 1fr) 440px; }
 .vinculo button { all: unset; cursor: pointer; font-weight: 600; } .vinculo button:hover { text-decoration: underline; } .vinculo button:focus-visible { outline: 3px solid #6aa1ee; }
 .vinculo small { display: block; color: var(--tinta2); font-size: 14px; }
 .datos { margin: 0 0 4px; }
+.botones.enlace { margin-top: 12px; }
+.parte p { font: 17px/1.55 Georgia, "Times New Roman", serif; margin: 0 0 4px; }
+.parte button.ver { all: unset; cursor: pointer; color: var(--chapa); font-size: 14px; text-decoration: underline; } .parte button.ver:focus-visible { outline: 3px solid #6aa1ee; }
+.momentos button { display: block; width: 100%; white-space: normal; text-align: left; background: none; border: 0; border-left: 3px solid var(--linea); border-radius: 0; padding: 8px 12px; }
+.momentos button:hover { background: #e9eef4; } .momentos button[aria-current=true] { border-left-color: var(--chapa); background: #e9eef4; }
+.momentos time { display: block; color: var(--tinta2); font-size: 13px; }
 input[type=text], input[type=password] { width: 100%; padding: 7px 9px; background: #fff; border: 1px solid var(--linea); border-radius: 4px; min-width: 0; }
 #cajaIA { border-left: 3px solid #6b3fa0; padding-left: 14px; margin-top: 10px; }
 .elenco { display: grid; grid-template-columns: 78px 1fr; gap: 6px; margin-top: 12px; } .elenco .desc { grid-column: 1 / -1; }

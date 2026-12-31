@@ -95,7 +95,7 @@
   const TITULO = {
     rechaza: q => `La puerta que ${q[0]} no abrió`, abandona: q => `${q[0]} siguió corriendo`, amor: q => `${q[0]} y ${q[1]}`, engano: q => `Lo que ${q[0]} descubrió`, confiesa: q => `La verdad de ${q[0]}`,
     perdona: q => `El perdón de ${q[0]}`, mata: q => `Lo que ${q[0]} le hizo a ${q[1]}`, terminar: q => `${q[0]} reconoce a ${q[1]}`, despedida: q => `La promesa de ${q[0]}`, sacrificio: q => `${q[0]} se queda en la puerta`,
-    sevasolo: q => `La despedida de ${q[0]}`, convierte: (q, c) => c.has('oculta') ? `Lo que escondía ${q[0]}` : `La última noche de ${q[0]}`, voto: q => `${q[0]} contra ${q[1]}`, asalta: q => `El asalto de ${q[0]}`, asaltoFalla: q => `${q[1]} estaba esperando`,
+    sevasolo: q => `La despedida de ${q[0]}`, convierte: (q, oculto) => oculto ? `Lo que escondía ${q[0]}` : `La última noche de ${q[0]}`, voto: q => `${q[0]} contra ${q[1]}`, asalta: q => `El asalto de ${q[0]}`, asaltoFalla: q => `${q[1]} estaba esperando`,
     adopta: q => `${q[0]} y ${q[1]}`, reencuentro: q => `${q[0]} encuentra a ${q[1]}`, hallazgo: q => `${q[0]} llegó tarde`, sevacon: q => `${q[0]} elige a ${q[1]}`, expulsa: q => `${q[1]}, del otro lado de la puerta`, hallaComida: q => `La comida de ${q[1]}`,
     dormido: q => `La guardia de ${q[0]}`, cancion: q => `La canción de ${q[0]}`, entierro: q => `${q[0]} entierra a ${q[1]}`, promesa: q => `Lo que ${q[0]} le pidió a ${q[1]}`, rompe: q => `La falta de ${q[0]}`, regla: q => `Las reglas de ${q[0]}`, perdonaRegla: q => `${q[0]} mira para otro lado`,
     reconcilia: q => `${q[0]} y ${q[1]} hacen las paces`, declara: q => `Lo que ${q[0]} sentía`, piadosa: q => `La mentira de ${q[0]}`, sospecha: q => `La sospecha de ${q[0]}`, elige: q => `${q[0]} tiene que elegir`, rumor: q => `Lo que ${q[0]} le contó a ${q[1]}`, rumorFalso: q => `${q[0]} creyó un rumor`,
@@ -125,11 +125,12 @@
       if (nuevos / c.evs.length < 0.6) continue;
       const clave = c.evs.filter(e => e.t >= 0 && TITULO[e.tipo]).sort((a, b) => b.peso + (temas[b.tipo] ? -temas[b.tipo] : 0) - a.peso - (temas[a.tipo] ? -temas[a.tipo] : 0) || b.t - a.t)[0];
       if (!clave || (temas[clave.tipo] || 0) > 2) continue;
-      const titulo = TITULO[clave.tipo](clave.quien.map(i => sim.personas[i].nombre), c.tipos);
+      const titulo = TITULO[clave.tipo](clave.quien.map(i => sim.personas[i].nombre), c.evs.some(e => e.tipo === 'oculta' && e.quien[0] === clave.quien[0]));
       if (res.some(r => r.titulo === titulo)) continue;
       temas[clave.tipo] = (temas[clave.tipo] || 0) + 1;
       c.evs.forEach(e => usados.add(e.id));
-      const cuenta = {}; for (const e of c.evs) e.quien.slice(0, 2).forEach((i, k) => { cuenta[i] = (cuenta[i] || 0) + e.peso * (k ? 0.8 : 1); });
+      // Un hecho puede involucrar a alguien que el texto no nombra (el padre que nadie dijo): no es protagonista.
+      const cuenta = {}; for (const e of c.evs) e.quien.slice(0, 2).forEach((i, k) => { if (e.texto.includes(`{${k}}`)) cuenta[i] = (cuenta[i] || 0) + e.peso * (k ? 0.8 : 1); });
       const prota = Object.keys(cuenta).map(Number).sort((a, b) => cuenta[b] - cuenta[a]).slice(0, 3);
       res.push({ id: c.id, titulo, evs: c.evs, protas: prota, puntos: c.puntos, fin: c.evs[c.evs.length - 1] });
       if (res.length >= cuantos) break;
@@ -158,8 +159,62 @@
     if (v.length > 26) { const c = v.map(e => e.peso).sort((a, b) => b - a)[25]; v = v.filter(e => e.peso >= Math.max(2, c)); }
     return { titulo: `${p.nombre} ${p.apellido}`, intro, dias: contar(sim, v, nom), cierre: destino(sim, p, nom) };
   }
+  /* ---------- epílogo: qué dejó la partida ---------- */
+  // Quién le falla a quién en cada hecho: [quien falla, víctima].
+  const TRAICION = { abandona: [0, 1], rechaza: [0, 1], roba: [0, 1], asalta: [0, 1], expulsa: [0, 1], mata: [0, 1], engano: [1, 0] };
+  function origenes(sim, id) {
+    const set = new Set(), cola = [id];
+    while (cola.length) for (const c of sim.ev[cola.pop()].causas) if (!set.has(c)) { set.add(c); cola.push(c); }
+    return set;
+  }
+  function peorTraicion(sim) {
+    let mejor = null, max = 0;
+    for (const e of sim.ev) {
+      const r = TRAICION[e.tipo]; if (!r || e.t < 0 || e.quien.length < 2) continue;
+      const a = sim.personas[e.quien[r[0]]], b = sim.personas[e.quien[r[1]]], par = sim.parentesco(b, a);
+      if (e.tipo === 'mata' && !par) continue; // matar a alguien ajeno es otra cosa
+      const fatal = b.evFin !== undefined && b.evFin !== null && (b.evFin === e.id || origenes(sim, b.evFin).has(e.id));
+      const puntos = e.peso * 2 + (par ? 6 : 0) + (fatal ? 5 : 0);
+      if (puntos > max) { max = puntos; mejor = { e, fatal: fatal && e.tipo !== 'mata' ? b : null }; }
+    }
+    return mejor;
+  }
+  function duracion(s) {
+    const h = Math.round(s / 3600), d = Math.floor(h / 24), r = h % 24, di = `${d} ${d === 1 ? 'día' : 'días'}`, ho = `${r} ${r === 1 ? 'hora' : 'horas'}`;
+    return !d ? ho : r ? `${di} y ${ho}` : di;
+  }
+  function epilogo(sim) {
+    const vivos = sim.vivos(), total = sim.personas.length, entero = i => `${sim.personas[i].nombre} ${sim.personas[i].apellido}`, partes = [];
+    const bajas = {}; for (const p of sim.personas) if (p.estado !== 'sano') { const d = sim.dia(p.fin); bajas[d] = (bajas[d] || 0) + 1; }
+    const peor = Object.keys(bajas).map(Number).sort((a, b) => bajas[b] - bajas[a] || a - b)[0];
+    if (peor) partes.push({ titulo: 'El peor día', texto: `El ${NUM[peor - 1] || peor + '.º'} día ${bajas[peor] === 1 ? 'cayó una persona' : `cayeron ${bajas[peor]} personas`}.` });
+    if (!vivos.length) { const u = sim.personas.reduce((a, b) => b.fin > a.fin ? b : a); partes.push({ titulo: 'La última persona', texto: `${entero(u.id)} cayó después que el resto. ${sim.reloj(u.fin)}.`, quien: u.id }); }
+    const tr = peorTraicion(sim);
+    if (tr) partes.push({ titulo: 'La peor traición', texto: `${frase(sim, tr.e)}.${tr.fatal ? ` ${tr.fatal.nombre} no sobrevivió.` : ''}`, ev: tr.e });
+    const max = sim.refugios.reduce((m, r) => Math.max(m, r.hasta - r.desde), 0), iguales = sim.refugios.filter(r => r.hasta - r.desde === max);
+    if (max > 0) {
+      const r = iguales.reduce((a, b) => b.gente > a.gente ? b : a), n = poner(sim.nombreLugar(r.b), [], entero), g = r.gente === 1 ? 'una sola persona' : `hasta ${r.gente} personas`;
+      partes.push({ titulo: 'El refugio que más duró', lugar: r.b, texto: iguales.length > 1 ? `${iguales.length} refugios resistieron ${duracion(max)}. El que más gente reunió fue ${n}, con ${g}.` : `${mayus(n)} resistió ${duracion(max)}, con ${g}.` });
+    }
+    // Los momentos: lo más fuerte de cada día, variando el tipo de hecho.
+    const hijos = {}, usos = {}, dias = new Map(), momentos = [];
+    for (const e of sim.ev) if (e.peso >= 3) for (const c of e.causas) hijos[c] = (hijos[c] || 0) + 1;
+    const puntos = e => e.peso * 2 + Math.min(3, hijos[e.id] || 0) + (HUMANOS.has(e.tipo) ? 3 : 0);
+    for (const e of sim.ev) if (e.t >= 0 && e.peso >= 3 && e.quien.length) { const d = sim.dia(e.t); if (!dias.has(d)) dias.set(d, []); dias.get(d).push(e); }
+    for (const l of dias.values()) {
+      const valor = e => puntos(e) - 4 * (usos[e.tipo] || 0); l.sort((a, b) => valor(b) - valor(a) || a.id - b.id);
+      const otro = l.find(e => e.tipo !== l[0].tipo);
+      for (const e of otro && dias.size < 7 ? [l[0], otro] : [l[0]]) { momentos.push(e); usos[e.tipo] = (usos[e.tipo] || 0) + 1; }
+    }
+    momentos.sort((a, b) => a.t - b.t || a.id - b.id);
+    const peso = p => p.evs.reduce((s, i) => s + (sim.ev[i].t >= 0 ? sim.ev[i].peso : 0), 0);
+    return { resumen: `${vivos.length} de ${total}`, partes, momentos, vivos: vivos.map(p => [p, peso(p)]).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id).map(q => q[0]) };
+  }
+  const epilogoTexto = (sim, ep) => ['EPÍLOGO', sim.fin.texto, ...ep.partes.map(p => `${p.titulo}\n${p.texto}`), 'Los momentos clave\n' + ep.momentos.map(e => `${sim.reloj(e.t)}. ${frase(sim, e)}.`).join('\n'),
+    ...(ep.vivos.length ? ['Quiénes sobrevivieron\n' + ep.vivos.map(p => `${p.nombre} ${p.apellido}, ${p.edad}`).join('\n')] : [])].join('\n\n');
+
   const aTexto = r => [r.titulo.toUpperCase(), ...r.intro, ...r.dias.map(d => `${d.titulo}\n${d.frases.join(' ')}`), r.cierre].join('\n\n');
 
-  const api = { arcos, relato, biografia, frase, destino, aTexto, rasgo };
+  const api = { arcos, relato, biografia, epilogo, epilogoTexto, frase, destino, aTexto, rasgo };
   if (typeof module !== 'undefined') module.exports = api; else raiz.Relatos = api;
 })(typeof self !== 'undefined' ? self : this);

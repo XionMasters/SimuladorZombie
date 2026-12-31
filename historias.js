@@ -190,7 +190,7 @@
       this.s = this.op.semilla >>> 0; this.t = 0; this.inicio = 9 * H;
       this.ev = []; this.personas = []; this.zombis = []; this.grupos = []; this.rutas = new Map(); this.cruces = new Map();
       this.cuenta = {}; this.frases = {}; this.telefonos = true; this.radio = false; this.fin = null; this.historia = []; this.zid = 0;
-      this.consultas = []; this.preguntas = 0; this.voz = null;
+      this.consultas = []; this.preguntas = 0; this.voz = null; this.refugios = []; this.abiertos = new Map();
       this.lugares(); this.poblar(); this.pasados(); this.invitar(); this.arrancar(); this.medir();
     }
     rnd() {
@@ -567,9 +567,20 @@
       for (let q = 0; q < cuantos; q++) this.nuevoZombi(n).ruido = destino;
       if (cuantos > 5) this.hecho('mundo', [], `Una horda de ${cuantos} entra por el borde de la ciudad en plena noche`, { peso: 3 });
     }
-    medir() { const v = this.vivos().length; this.historia.push([this.t, v, this.zombis.length]); if (!v && !this.fin) this.terminar('nadie'); }
+    // Cuánto tiempo seguido sostuvo cada casa algún grupo. No usa el azar: no cambia la historia.
+    anotarRefugios() {
+      const hoy = new Map();
+      for (const g of this.grupos) if (g.base >= 0 && g.m.length) hoy.set(g.base, (hoy.get(g.base) || 0) + g.m.length);
+      for (const b of [...this.abiertos.keys()]) if (!hoy.has(b)) this.abiertos.delete(b);
+      for (const [b, n] of hoy) {
+        let r = this.abiertos.get(b);
+        if (!r) { r = { b, desde: this.t, hasta: this.t, gente: 0 }; this.abiertos.set(b, r); this.refugios.push(r); }
+        r.hasta = this.t; r.gente = Math.max(r.gente, n);
+      }
+    }
+    medir() { this.anotarRefugios(); const v = this.vivos().length; this.historia.push([this.t, v, this.zombis.length]); if (!v && !this.fin) this.terminar('nadie'); }
     terminar(como) {
-      const v = this.vivos();
+      const v = this.vivos(); this.anotarRefugios();
       this.fin = { como, texto: como === 'nadie' ? 'No quedó nadie con vida en la ciudad.' : `Llega el rescate. Sobrevivieron ${v.length} de ${this.personas.length} personas.${v.some(p => p.mord) ? ` ${v.filter(p => p.mord).length > 1 ? v.filter(p => p.mord).length + ' suben' : 'Una sube'} con una mordida que nadie revisó.` : ''}` };
       for (const p of v) if (p.mord) this.hecho('final', [p], ['{0} sube al camión del rescate con la manga baja, tapando la mordida', '“¿Alguna herida?”, pregunta un soldado. {0} dice que no y sube', '{0} se sienta al fondo del camión y se tapa el brazo con una manta'], { peso: 5, causas: [p.mord.ev, p.mord.oculta] });
       this.hecho('mundo', [], this.fin.texto, { peso: 3 });

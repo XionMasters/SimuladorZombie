@@ -50,6 +50,8 @@ Para cerrarlo, cerrá la ventana del servidor. La primera vez que abrís un luga
 - **Crónica:** los últimos 150 hechos importantes.
 - **Frenar en momentos importantes:** baja la velocidad unos segundos y centra el mapa cuando pasa algo grave.
 - **Sonido:** viento, grillos, música que se tensa cuando hay zombis cerca y efectos según lo que pasa. Se genera en el navegador, sin archivos de audio, y se apaga desde la barra.
+- **Epílogo:** al terminar, el peor día, la peor traición, el refugio que más duró, quiénes sobrevivieron y un recorrido por el mapa con los momentos clave.
+- **Copiar enlace:** guarda lugar, ajustes y número de historia. Quien lo abra necesita tener el simulador en marcha. No incluye los personajes con IA, y si OpenStreetMap cambió desde entonces la historia puede variar.
 - **Número de historia:** el mismo número con el mismo mapa y los mismos ajustes repite la misma historia.
 
 Además de buscar comida, armas y refugio, hay escenas de convivencia: nacimientos, perros, guardias que fallan, rumores, una banda que saquea, reglas que se rompen, sospechas falsas, promesas, entierros. Se agregan en la lista `ESCENAS` de `historias.js`.
