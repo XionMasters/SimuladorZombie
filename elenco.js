@@ -97,7 +97,25 @@
     }
   }
 
-  const api = { Elenco, porFicha, director, herederos };
+  // La velocidad automática: rápido cuando el elenco está a salvo, lento cuando algo se le viene encima.
+  const RITMO = { calma: 2400, calle: 900, tenso: 300, peligro: 120 };
+  function ritmo(sim, gente) {
+    const cerca = (p, q, m) => Math.hypot(p.x - q.x, p.y - q.y) < m; let r = 'calma';
+    const sube = x => { if (RITMO[x] < RITMO[r]) r = x; };
+    for (const p of gente) {
+      if (!sano(p)) continue;
+      if (p.b < 0) {
+        sube('calle');
+        if (sim.zombis.some(z => z.vivo && z.b < 0 && cerca(p, z, 45))) sube('peligro');
+        const pl = p.plan; if (pl && pl.a && (pl.tipo === 'vengarse' || pl.tipo === 'encontrar') && sano(pl.a) && cerca(p, pl.a, 90)) sube('tenso');
+      } else if (sim.zombis.some(z => z.vivo && z.b < 0 && z.asedio === p.b)) sube('tenso');
+      if (p.mord && p.mord.fin - sim.t < 900) sube('tenso');
+      for (const q of sim.personas) if (sano(q) && q.b < 0 && q.plan && q.plan.a === p && q.plan.tipo === 'vengarse' && cerca(p, q, 90)) sube('tenso');
+    }
+    return { nombre: r, v: RITMO[r] };
+  }
+
+  const api = { Elenco, porFicha, director, herederos, ritmo, RITMO };
   if (typeof module !== 'undefined') module.exports = api; else raiz.Elencos = api;
 
   // En segundo plano: recibe el mapa y los ajustes, juega la partida entera y devuelve candidatos.

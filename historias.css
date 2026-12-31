@@ -2,6 +2,7 @@ body { grid-template-columns: minmax(0, 1fr) 440px; }
 #resumen { margin: 0; padding: 12px 20px 0; font: 16px var(--cartel); }
 .opcion { margin: 0; padding: 7px 12px; background: #fff; border: 1px solid var(--linea); border-radius: 4px; font-weight: 400; gap: 8px; justify-content: flex-start; cursor: pointer; }
 #momento { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); white-space: normal; text-align: left; background: var(--tinta); border-color: var(--tinta); color: #fff; padding: 13px 18px; font: 18px/1.4 Georgia, "Times New Roman", serif; }
+#auto { min-width: 108px; font-variant-numeric: tabular-nums; }
 #momento small { display: block; margin-top: 4px; font: 14.5px/1.4 "Segoe UI", system-ui, sans-serif; color: #c3cfdc; }
 .tarjeta { display: block; width: 100%; white-space: normal; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--linea); border-radius: 0; padding: 13px 2px; }
 .tarjeta:hover { background: #e9eef4; }

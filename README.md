@@ -49,6 +49,7 @@ Para cerrarlo, cerrá la ventana del servidor. La primera vez que abrís un luga
 - **A quiénes seguir:** tres personas llevan su nombre en el mapa, y la simulación frena sobre todo por ellas. Una se elige por su ficha. Las otras dos salen de jugar la misma partida por adelantado, en segundo plano, y aparecen a los pocos segundos. Cuando alguien cae, la historia pasa a quien tenía más cerca. Podés quedarte con quien quieras desde su ficha. Los personajes con IA siempre forman parte.
 - **Personas:** ficha con biografía, estado, lo que lleva encima, su secreto y sus vínculos. También se llega con un clic en el mapa.
 - **Crónica:** los últimos 150 hechos importantes.
+- **Velocidad:** en **Auto** pasa rápido lo tranquilo y va lento cuando quienes seguís corren peligro. Una partida de 5 días dura unos 10 minutos. También podés fijarla en ×60, ×600 o ×3000.
 - **Frenar en momentos importantes:** cuando pasa algo grave baja la velocidad, marca el lugar, nombra a la gente y recuerda qué arrastra. Después el mapa vuelve a donde estaba.
 - **Noche:** el barrio se oscurece y se ven las ventanas de las casas con gente. El segundo día se corta la luz y quedan velas.
 - **Asedios:** el anillo alrededor de una casa muestra cuánto aguanta la puerta. Si adentro está alguien a quien seguís, la simulación frena.

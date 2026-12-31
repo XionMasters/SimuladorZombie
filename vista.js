@@ -7,7 +7,7 @@
   const NOCHE = { suelo: '#0d1625', verde: '#11242a', agua: '#0a2340', borde: '#0a101b', calle: '#27364e', casa: '#19263b', uso: '#2e4060', letra: '#93a8c4' };
   const SITIO = { comisaria: 'Comisaría', salud: 'Hospital', farmacia: 'Farmacia', escuela: 'Escuela', iglesia: 'Iglesia', comida: 'Almacén', ferreteria: 'Ferretería', armeria: 'Armería' };
   const lienzo = $('mapa'), g = lienzo.getContext('2d'), [fondo, fondoNoche, fondoLuces] = [0, 0, 0].map(() => document.createElement('canvas'));
-  let mapa = null, sim = null, centro = null, origen = null, partida = null, epilogo = null, parada = -1, vista = { x: 0, y: 0, k: 1 }, sucio = true, corriendo = false, vel = 600, deuda = 0;
+  let mapa = null, sim = null, centro = null, origen = null, partida = null, epilogo = null, parada = -1, vista = { x: 0, y: 0, k: 1 }, sucio = true, corriendo = false, vel = 0, deuda = 0;
   let elegido = null, casa = -1, siguiendo = false, pestana = 'historias', leyendo = null, visto = 0, frenoHasta = 0, frenoLibre = 0, firma = '', apretado = false, iba = false;
 
   const el = (tag, props = {}, ...h) => { const e = Object.assign(document.createElement(tag), props); e.append(...h.filter(x => x !== null && x !== undefined)); return e; };
@@ -621,12 +621,12 @@
     destacadas = sim.personas.filter(p => p.ia); pick(p => p.secreto && p.secreto.tipo === 'amante', 2); pick(p => p.secreto && p.secreto.tipo === 'accidente', 2); pick(p => p.oficio === 'policia', 2); pick(p => p.enfermo, 1); pick(p => /medicina|enfermeria/.test(p.oficio), 1); pick(p => p.emp < 0.2 && p.val > 0.6, 1); pick(p => p.oficio === 'docente', 1);
     elegido = null; casa = -1; leyendo = null; siguiendo = false; deuda = 0; visto = sim.ev.length; tiros = 0; Sonido.empezar(); frenoHasta = frenoLibre = 0; sucio = true;
     $('inicio').hidden = true; $('panel').hidden = $('barra').hidden = false; $('fin').hidden = $('momento').hidden = true; $('play').disabled = false;
-    armarEquipo(); mostrar('personas'); pausar(true);
+    velAuto = 600; armarEquipo(); mostrar('personas'); pausar(true);
   };
   function otra() { soltarCalculo(); presentar = []; cortarPelicula(); soltarCamara(); sim = null; epilogo = null; parada = -1; esperando = null; cartelIA(''); leyendo = null; pausar(false); sucio = true; $('inicio').hidden = false; $('panel').hidden = $('barra').hidden = $('momento').hidden = true; $('reloj').textContent = ''; $('semilla').value = (+$('semilla').value || 0) + 1; document.querySelector('aside').scrollTop = 0; }
   function pausar(v) { corriendo = v; $('play').textContent = sim && sim.fin ? 'Terminó' : v ? 'Pausar' : 'Seguir'; }
   $('play').onclick = () => pausar(!corriendo);
-  document.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { vel = +b.dataset.v; deuda = 0; frenoHasta = 0; document.querySelectorAll('[data-v]').forEach(o => o.setAttribute('aria-pressed', o === b)); }; });
+  document.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { vel = +b.dataset.v; velAuto = 600; if (vel) $('auto').textContent = 'Auto'; deuda = 0; frenoHasta = 0; document.querySelectorAll('[data-v]').forEach(o => o.setAttribute('aria-pressed', o === b)); }; });
   let evMomento = null;
   $('momento').onclick = () => { if (peli) return cortarPelicula(); if (evMomento && evMomento.quien.length) elegir(sim.personas[evMomento.quien[0]], true); };
   // Manda el elenco. El resto del barrio entra solo si hace rato que a esas personas no les pasa nada.
@@ -646,13 +646,23 @@
     irA(mejor.x, mejor.y);
     return true;
   }
+  // Velocidad automática (vel = 0): frena de golpe y acelera de a poco.
+  let velAuto = 600, rotuloAuto = 0;
+  function velocidad(ahora, dt) {
+    if (vel) return vel;
+    const l = siguiendo && elegido && !equipo.tiene(elegido) ? [...equipo.gente, elegido] : equipo.gente, r = Elencos.ritmo(sim, l).v;
+    const meta = calculo ? Math.min(600, r) : r; // sin apuro hasta que esté completo el elenco
+    velAuto = meta < velAuto ? meta : Math.min(meta, velAuto * Math.pow(6, dt));
+    if (ahora - rotuloAuto > 250) { rotuloAuto = ahora; $('auto').textContent = `Auto ×${ahora < frenoHasta ? Math.min(velFreno, velAuto) : Math.round(velAuto / 10) * 10}`; }
+    return velAuto;
+  }
   let antes = performance.now();
   function cuadro(ahora) {
     const dt = Math.min(0.1, (ahora - antes) / 1000); antes = ahora;
     if (sim && sim.consultas.length && !esperando) preguntar();
     if (!$('pensando').hidden && ahora > pensarHasta) cartelIA('');
     if (sim && corriendo && !sim.consultas.length) {
-      const v = ahora < frenoHasta ? Math.min(velFreno, vel) : vel;
+      const w = velocidad(ahora, dt), v = ahora < frenoHasta ? Math.min(velFreno, w) : w;
       deuda = Math.min(deuda + dt * v / 2, v * 0.1);
       const tope = performance.now() + 20;
       while (deuda >= 1 && !sim.fin && performance.now() < tope) { sim.paso(); deuda--; if (sim.consultas.length) break; if (sim.ev.length > visto && novedades(ahora)) break; }

@@ -2,7 +2,7 @@
    Variables: SEMILLAS=1,2  DIAS=5  LEER=1 (muestra los relevos) */
 'use strict';
 const assert = require('assert');
-const { ciudadInventada } = require('./mapa.js'), { Historia } = require('./historias.js'), { Elenco, director, porFicha } = require('./elenco.js');
+const { ciudadInventada } = require('./mapa.js'), { Historia } = require('./historias.js'), { Elenco, director, porFicha, ritmo, RITMO } = require('./elenco.js');
 const v = process.env, mapa = ciudadInventada(500);
 // Lo mismo que viaja al cálculo en segundo plano: el mapa sin sus funciones.
 const copia = structuredClone(Object.fromEntries(Object.entries(mapa).filter(([, x]) => typeof x !== 'function')));
@@ -43,5 +43,11 @@ assert(mezcla > ficha, 'el director tiene que dar más escenas por persona que l
   assert.strictEqual(e.gente.length, 4); assert(e.gente.every(p => p.ia) && !e.faltan);
   const t = new Historia(mapa, { semilla: 1, poblacion: 100, ia: [{ gen: 'f' }], preguntas: 1 }), f = new Elenco(t); assert.strictEqual(f.gente.length, 3); assert(f.gente[0].ia && !f.faltan);
   assert(porFicha(t, 3).every(p => p.edad > 17));
+}
+{ // la velocidad baja cuando hay peligro cerca y no mira a quien no está en el elenco
+  const s = new Historia(mapa, { semilla: 1, poblacion: 100 }), p = s.personas.find(q => q.edad > 20 && q.b >= 0), v = () => ritmo(s, [p]).v;
+  s.zombis = []; assert.strictEqual(v(), RITMO.calma);
+  const z = { vivo: true, b: -1, x: p.x, y: p.y, asedio: p.b }; s.zombis = [z]; assert.strictEqual(v(), RITMO.tenso); assert.strictEqual(ritmo(s, []).v, RITMO.calma);
+  z.asedio = -1; s.salir(p); assert.strictEqual(v(), RITMO.peligro); z.x += 500; assert.strictEqual(v(), RITMO.calle);
 }
 console.log('\nTodo bien.');
