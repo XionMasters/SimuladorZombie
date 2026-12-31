@@ -15,6 +15,9 @@ body { grid-template-columns: minmax(0, 1fr) 440px; }
 .vinculo { padding: 8px 0; border-bottom: 1px solid var(--linea); }
 .vinculo button { all: unset; cursor: pointer; font-weight: 600; } .vinculo button:hover { text-decoration: underline; } .vinculo button:focus-visible { outline: 3px solid #6aa1ee; }
 .vinculo small { display: block; color: var(--tinta2); font-size: 14px; }
+.prota { border: 1px solid var(--linea); border-left: 4px solid #0b7a75; border-radius: 4px; background: #fff; padding: 2px 12px 10px; margin: 0 0 10px; }
+.prota.mia { border-left-color: #c98a00; } .prota .persona { border: 0; } .prota p { margin: 0 0 4px; font-size: 14.5px; color: var(--tinta2); }
+.prota .botones { margin-top: 8px; }
 .datos { margin: 0 0 4px; }
 .botones.enlace { margin-top: 12px; }
 .parte p { font: 17px/1.55 Georgia, "Times New Roman", serif; margin: 0 0 4px; }

@@ -26,7 +26,7 @@ OVERPASS = [
     "https://overpass.private.coffee/api/interpreter",
 ]
 ESTATICOS = {"/", "/index.html", "/estilo.css", "/motor.js", "/mapa.js", "/app.js",
-             "/historias.html", "/historias.js", "/ia.js", "/relatos.js", "/sonido.js", "/vista.js", "/historias.css"}
+             "/historias.html", "/historias.js", "/ia.js", "/elenco.js", "/relatos.js", "/sonido.js", "/vista.js", "/historias.css"}
 candado = threading.Lock()
 
 

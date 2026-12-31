@@ -46,11 +46,12 @@ Para cerrarlo, cerrá la ventana del servidor. La primera vez que abrís un luga
 ## Modo historias
 
 - **Historias:** las que se van armando, ordenadas por interés. Abrir una pausa la simulación. Se pueden copiar o guardar todas en un archivo de texto.
+- **A quiénes seguir:** tres personas llevan su nombre en el mapa, y la simulación frena sobre todo por ellas. Una se elige por su ficha. Las otras dos salen de jugar la misma partida por adelantado, en segundo plano, y aparecen a los pocos segundos. Cuando alguien cae, la historia pasa a quien tenía más cerca. Podés quedarte con quien quieras desde su ficha. Los personajes con IA siempre forman parte.
 - **Personas:** ficha con biografía, estado, lo que lleva encima, su secreto y sus vínculos. También se llega con un clic en el mapa.
 - **Crónica:** los últimos 150 hechos importantes.
 - **Frenar en momentos importantes:** cuando pasa algo grave baja la velocidad, marca el lugar, nombra a la gente y recuerda qué arrastra. Después el mapa vuelve a donde estaba.
 - **Noche:** el barrio se oscurece y se ven las ventanas de las casas con gente. El segundo día se corta la luz y quedan velas.
-- **Asedios:** el anillo alrededor de una casa muestra cuánto aguanta la puerta. Si adentro está alguien de la lista inicial de Personas, la simulación frena.
+- **Asedios:** el anillo alrededor de una casa muestra cuánto aguanta la puerta. Si adentro está alguien a quien seguís, la simulación frena.
 - **Película:** al terminar, toda la partida en 20 segundos vista desde arriba.
 - **Sonido:** viento, grillos, música que se tensa cuando hay zombis cerca y efectos según lo que pasa. Se genera en el navegador, sin archivos de audio, y se apaga desde la barra.
 - **Epílogo:** al terminar, el peor día, la peor traición, el refugio que más duró, quiénes sobrevivieron y un recorrido por el mapa con los momentos clave.
@@ -125,6 +126,7 @@ Es JavaScript sin bibliotecas y un servidor chico en Python. Las pruebas usan No
 - `app.js`, `index.html`, `estilo.css`: pantalla del modo multitud.
 - `servidor.py`: servidor local y copia de mapas.
 - `ia.py`: conexión con la IA y configuración. `ia.js`: lo que se le cuenta a la IA sobre cada personaje.
+- `elenco.js`: a quiénes seguir y cómo pasa la historia de una persona a otra. `prueba_elenco.js`: sus pruebas.
 - `prueba.js` y `prueba_historias.js`: pruebas de los dos motores (`node prueba_historias.js`). `prueba_ia.js`: personajes con una IA simulada, sin internet ni gasto.
 
 ## Licencia
